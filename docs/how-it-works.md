@@ -1,6 +1,6 @@
 # How it works
 
-This page covers the two game parts that exist so far: the turn validator and the scoring.
+This page covers the three game parts that exist so far: the turn validator, the scoring and the offline story loader.
 
 ## Turn validator
 
@@ -56,11 +56,53 @@ A player picks A, then C, then B:
 
 Exposure stops at 0 in turn 1. The average is (80 + 100 + 80 + 50) / 4 = 77.5, so the score is 78 and the rank is A.
 
+## Offline stories
+
+An offline story is one JSON file in `app/stories`. The file name is the story's ID: `cicd-token-leak.json` has the ID `cicd-token-leak`. There are no stories yet.
+
+The file has a title, a short intro and 13 turns, and nothing else:
+
+```text
+{
+  "title": "CI/CD token leak",
+  "intro": "A build pipeline is behaving strangely at 2 a.m.",
+  "turns": {
+    "":   { the first turn },
+    "A":  { turn 2, after choosing A },
+    "AB": { turn 3, after choosing A, then B },
+    ...
+  }
+}
+```
+
+Each turn is stored under the choices that lead to it. So there is 1 first turn (`""`), 3 second turns (`A` to `C`) and 9 third turns (`AA` to `CC`). The story ends after the third choice.
+
+### What the loader checks
+
+| Rule | A story passes if |
+|---|---|
+| `story_format` | The file is valid JSON with a title, an intro and turns, no other fields, and no blank title or intro |
+| `story_tree` | It has exactly the 13 branches |
+| The turn validator rules | Every turn passes, with the turn number that fits its branch |
+
+The loader reads every story in the folder. If any story is bad, loading fails, and the error lists the problems of all bad stories. If a file is not valid JSON, that is the only problem reported for it.
+
+### Example
+
+This story has no title, option B in branch `AC` improves every meter, and branch `CB` is missing:
+
+```text
+story_format (cicd-token-leak.title): must be text, not blank
+trade_off (cicd-token-leak.turns["AC"].options.B): worsens no meter; it must worsen at least one
+story_tree (cicd-token-leak.turns["CB"]): is missing
+```
+
 ## Where it is
 
 | Part | Code | Tests | Exact rules |
 |---|---|---|---|
 | Turn validator | `app/game/validator.py` | `tests/test_turn_validator.py` | `openspec/specs/validation/spec.md` |
 | Scoring | `app/game/scoring.py` | `tests/test_scoring.py` | `openspec/specs/game/spec.md` |
+| Offline stories | `app/stories/loader.py` | `tests/test_stories.py` | `openspec/specs/validation/spec.md` |
 
-Nothing in the app calls them yet. Both are meant for AI turns and offline stories.
+The story loader uses the turn validator. Nothing else in the app calls these parts yet. The validator and scoring are meant for both AI turns and offline stories.
