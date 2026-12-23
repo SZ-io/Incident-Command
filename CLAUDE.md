@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Incident-Command is a 3-turn incident-response game (HIT course project): FastAPI and Postgres, with login and a leaderboard.
-Status: scaffold only. `GET /health` works; the packages below are empty. No game code, database or CI yet.
+Status: `GET /health` and the database (`app/db`) work; the other packages below are empty. No game code or CI yet.
 
 ## Design constraints
 
@@ -15,6 +15,7 @@ Status: scaffold only. `GET /health` works; the packages below are empty. No gam
 ```sh
 uv sync                                          # create .venv and install dependencies
 uv run pre-commit install                        # once per clone: gitleaks and ruff on commit
+uv run alembic upgrade head                      # migrate DATABASE_URL (default: local SQLite file)
 uv run uvicorn app.main:app --reload             # run
 uv run pytest                                    # all tests
 uv run pytest tests/test_health.py::test_health  # single test
@@ -29,7 +30,7 @@ uv run pre-commit run --all-files                # all hooks (tracked files only
 - `app/stories`: offline stories
 - `app/llm`: OpenRouter client
 - `app/prompts`: AI prompt text
-- `app/db`: database models and queries
+- `app/db`: database models, queries and migrations
 - `app/auth`: login, password hashing and tokens
 - `app/web`: browser UI
 
