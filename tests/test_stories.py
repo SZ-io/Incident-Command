@@ -1,11 +1,12 @@
 """Offline story rules of the validation spec. Each test changes one valid story."""
 
 import json
+from itertools import product
 
 import pytest
 from helpers import make_turn, option
 
-from app.game import validate_turn
+from app.game import START, apply_effects, rank, score, validate_turn
 from app.stories import StoryRejected, load_stories, parse_story
 
 PATHS = ["", "A", "B", "C", "AA", "AB", "AC", "BA", "BB", "BC", "CA", "CB", "CC"]
@@ -154,5 +155,22 @@ def test_problems_of_all_bad_stories_are_reported(tmp_path):
     assert [error.path for error in caught.value.errors] == ["broken", "no-intro.intro"]
 
 
+# Stored stories
+
+
 def test_check_12_every_stored_story_loads():
-    load_stories()  # raises if any story is bad; there are none before #10
+    assert load_stories()  # raises if any story is bad; an empty folder also fails
+
+
+def final_rank(story, path: str) -> str:
+    meters = START
+    for i, choice in enumerate(path):
+        chosen = story.turns[path[:i]].options["ABC".index(choice)]
+        meters = apply_effects(meters, chosen.effects)
+    return rank(score(meters))
+
+
+def test_every_stored_story_has_an_s_and_a_c_path():
+    for story in load_stories().values():
+        ranks = {final_rank(story, "".join(path)) for path in product("ABC", repeat=3)}
+        assert {"S", "C"} <= ranks, f"{story.id} only reaches {sorted(ranks)}"

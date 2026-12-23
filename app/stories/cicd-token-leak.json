@@ -1,0 +1,452 @@
+{
+  "title": "CI/CD token leak",
+  "intro": "It is 02:41. You are the Incident Commander for a parcel-tracking service. An alert says a build server's credentials are being used from an unknown address. Customers are online and releases are waiting. You have three decisions.",
+  "turns": {
+    "": {
+      "turn": 1,
+      "title": "Build credentials used from outside",
+      "mitre": "T1552",
+      "situation": "Runner 07, a server that builds your software, is halfway through build 4182. Someone at an unknown outside address is using its temporary credentials. They belong to a role, a set of permissions, that every release pipeline shares. It can read your backups and publish releases.",
+      "logs": [
+        "[02:38:50] WARN ci-runner-07: build 4182 install script connected to 203.0.113.7:443",
+        "[02:41:07] CRIT guardduty: role/ci-runner-prod credentials used outside AWS from 203.0.113.7",
+        "[02:41:30] INFO ci-queue: build 4182 still running on ci-runner-07"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Isolate runner 07 but keep it switched on for evidence",
+          "hint": "keeps the proof · one runner fewer",
+          "effects": { "uptime": -5, "exposure": 10, "evidence": 20, "speed": 10 },
+          "lesson": "Isolating runner 07 kept the proof of how the theft happened. But isolating a server does not cancel credentials that were already stolen, so the intruder kept access."
+        },
+        {
+          "id": "B",
+          "text": "Delete runner 07 and restart its build on a clean one",
+          "hint": "builds continue · the runner's data is lost",
+          "effects": { "uptime": 5, "exposure": 15, "evidence": -25, "speed": 10 },
+          "lesson": "Deleting runner 07 kept builds moving, but destroyed the proof. The stolen credentials still worked, and the next build installed the same bad package."
+        },
+        {
+          "id": "C",
+          "text": "Revoke the role's active sessions, stopping every pipeline",
+          "hint": "cuts off the role · releases stop",
+          "effects": { "uptime": -15, "exposure": -10, "evidence": 0, "speed": 20 },
+          "lesson": "Revoking the role's sessions cut the intruder off quickly. The price was that every pipeline stopped, and the bad package was still on the package list."
+        }
+      ]
+    },
+    "A": {
+      "turn": 2,
+      "title": "The intruder is reading your backups",
+      "mitre": "T1530",
+      "situation": "Runner 07 gave you proof: a package called example-log-fmt ran a hidden script and stole the runner's temporary credentials. But those credentials still work. Someone outside is using them to copy files from env-backups, where old settings and keys are stored. New releases are waiting.",
+      "logs": [
+        "[02:44:12] CRIT cloudtrail: ListBuckets by role/ci-runner-prod from 203.0.113.7",
+        "[02:44:19] ALERT s3-access: GetObject env-backups/billing.env from 203.0.113.7",
+        "[02:44:25] INFO ci-queue: 6 releases waiting, ci-runner-07 isolated"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Revoke the role's active sessions and pause all pipelines",
+          "hint": "stops the intruder · releases stop",
+          "effects": { "uptime": -10, "exposure": -15, "evidence": 5, "speed": 20 },
+          "lesson": "Revoking the sessions cut off the stolen credentials at once. The price was a full release stop, because every pipeline uses the same role."
+        },
+        {
+          "id": "B",
+          "text": "Replace the deploy key and keep all jobs running",
+          "hint": "releases continue · the role stays open",
+          "effects": { "uptime": 5, "exposure": 15, "evidence": -5, "speed": -15 },
+          "lesson": "The intruder was using the role's temporary credentials, not the deploy key. Find out which credential is being misused before you replace one."
+        },
+        {
+          "id": "C",
+          "text": "Make the role read-only and watch for five minutes",
+          "hint": "blocks changes · copying continues",
+          "effects": { "uptime": -5, "exposure": 10, "evidence": 20, "speed": -15 },
+          "lesson": "Watching showed exactly which files were taken. But a read-only role can still read, so the copying went on for five more minutes."
+        }
+      ]
+    },
+    "B": {
+      "turn": 2,
+      "title": "Clean runner, same bad package",
+      "mitre": "T1195",
+      "situation": "The restarted build, 4183, ran on the new runner 08 and installed the same package, example-log-fmt. Its hidden script stole credentials again. Deleting runner 07 did not cancel the first stolen credentials either: someone outside is still using the role to look through your backups.",
+      "logs": [
+        "[02:44:31] WARN ci-runner-08: build 4183 ran install script of example-log-fmt",
+        "[02:44:33] ALERT ci-runner-08: install script connected to 203.0.113.7:443",
+        "[02:45:02] CRIT s3-access: ListObjects env-backups by role/ci-runner-prod from 203.0.113.7"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Block the package and keep builds running",
+          "hint": "stops the script · the role stays open",
+          "effects": { "uptime": 0, "exposure": 10, "evidence": 10, "speed": -10 },
+          "lesson": "Blocking the package stopped the script from stealing more credentials. But the credentials already stolen still worked, so the intruder kept using the role."
+        },
+        {
+          "id": "B",
+          "text": "Block 203.0.113.7 from the backup bucket",
+          "hint": "quick to do · covers one address",
+          "effects": { "uptime": 0, "exposure": 15, "evidence": -5, "speed": 5 },
+          "lesson": "Blocking one address was quick, but an intruder can easily switch to another. The stolen credentials and the bad package were the real problem, and both were left alone."
+        },
+        {
+          "id": "C",
+          "text": "Revoke the role's sessions and stop all builds",
+          "hint": "closes the role · releases stop",
+          "effects": { "uptime": -15, "exposure": -20, "evidence": 5, "speed": 15 },
+          "lesson": "Revoking the sessions ended the intruder's use of the role, and stopping builds kept the bad package from running. The cost was a full stop for releases."
+        }
+      ]
+    },
+    "C": {
+      "turn": 2,
+      "title": "Intruder out, releases stuck",
+      "mitre": "T1195",
+      "situation": "Every pipeline stopped when you revoked the role's sessions, and the stolen credentials no longer work. Runner 07 shows the cause: a package called example-log-fmt ran a hidden script. It is still on the package list. An urgent fix for customers is waiting to be released.",
+      "logs": [
+        "[02:44:05] INFO aws-iam: older sessions of role/ci-runner-prod revoked",
+        "[02:44:20] WARN cloudtrail: AccessDenied for role/ci-runner-prod from 203.0.113.7",
+        "[02:44:48] WARN ci-runner-07: example-log-fmt install script found in build 4182",
+        "[02:45:15] ALERT ci-queue: all pipelines stopped, urgent tracking-api fix waiting"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Restart every build now with the same settings",
+          "hint": "releases return · the package list stays the same",
+          "effects": { "uptime": 15, "exposure": 25, "evidence": -5, "speed": -10 },
+          "lesson": "Releases came back, but the bad package was still on the list. It ran again and stole the new credentials, so the leak started over."
+        },
+        {
+          "id": "B",
+          "text": "Copy runner 07's disk, then restart builds without the package",
+          "hint": "keeps the proof · the fix waits longer",
+          "effects": { "uptime": 10, "exposure": 5, "evidence": 25, "speed": -5 },
+          "lesson": "Copying the disk saved the proof, and removing the package fixed the cause before builds restarted. The price was a longer wait for the urgent fix."
+        },
+        {
+          "id": "C",
+          "text": "Delete runner 07 and rebuild from last week's package list",
+          "hint": "quick clean start · the runner's data is lost",
+          "effects": { "uptime": 10, "exposure": 10, "evidence": -25, "speed": 10 },
+          "lesson": "Last week's package list was safe, so builds restarted without the bad package. But deleting runner 07 destroyed proof about the theft."
+        }
+      ]
+    },
+    "AA": {
+      "turn": 3,
+      "title": "A stolen key logs in",
+      "mitre": "T1078",
+      "situation": "The stolen role no longer works, and all pipelines are paused. The package example-log-fmt is still on the package list. Now someone outside has logged in to svc-export, the account partners use to export customer data. The key came from your copied backup files.",
+      "logs": [
+        "[02:52:08] INFO aws-iam: older sessions of role/ci-runner-prod revoked, pipelines paused",
+        "[02:52:41] CRIT api-auth: svc-export login with a valid key from 198.51.100.23",
+        "[02:53:10] WARN ci-config: example-log-fmt still on the package list"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Reopen all pipelines now, note the login, replace the copied keys in the morning",
+          "hint": "releases return at once · the login waits",
+          "effects": { "uptime": 20, "exposure": 25, "evidence": -15, "speed": -15 },
+          "lesson": "Releases came back, but example-log-fmt was not blocked, so its script could steal credentials again. The copied svc-export key also kept working all night."
+        },
+        {
+          "id": "B",
+          "text": "Disable svc-export now, stop partner exports, keep pipelines paused until the morning",
+          "hint": "stops the login · partners lose exports",
+          "effects": { "uptime": -15, "exposure": -5, "evidence": -5, "speed": 15 },
+          "lesson": "Disabling svc-export was fast, but partners lost their exports. Pipelines had to stay paused until the bad package was blocked, and other copied keys still worked."
+        },
+        {
+          "id": "C",
+          "text": "Save logs, replace copied keys, block the package, then reopen pipelines gradually",
+          "hint": "keeps a record · takes longer",
+          "effects": { "uptime": 15, "exposure": -5, "evidence": 20, "speed": -10 },
+          "lesson": "Blocking the package before reopening anything meant its script could not run again. The copied keys stopped working too. It was slower, but nothing was left open."
+        }
+      ]
+    },
+    "AB": {
+      "turn": 3,
+      "title": "The next release was swapped",
+      "mitre": "T1195",
+      "situation": "Replacing the deploy key did not help, because the intruder is using the role. With it, they swapped the finished image of release 118, the next version of your tracking service, for their own. It goes live in four minutes. Builds are still installing example-log-fmt.",
+      "logs": [
+        "[02:52:12] CRIT registry: tracking-api:release-118 replaced by role/ci-runner-prod from 203.0.113.7",
+        "[02:52:30] WARN ci-queue: new builds still install example-log-fmt",
+        "[02:53:00] INFO deploy: tracking-api:release-118 goes live at 02:57"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Stop the release and revoke the role's sessions",
+          "hint": "closes the role · releases stop",
+          "effects": { "uptime": -15, "exposure": -25, "evidence": 5, "speed": 20 },
+          "lesson": "Stopping the release protected customers, and revoking the sessions closed the role. Before builds reopened, the bad package had to be blocked and the copied keys replaced."
+        },
+        {
+          "id": "B",
+          "text": "Let the release go and roll back if alarms fire",
+          "hint": "the release is on time · relies on alarms",
+          "effects": { "uptime": 5, "exposure": 25, "evidence": 0, "speed": -20 },
+          "lesson": "The release was on time, but customers got the intruder's version. The stolen role, the bad package and the copied keys were also left alone."
+        },
+        {
+          "id": "C",
+          "text": "Delete the swapped image and release the previous one",
+          "hint": "a known version ships · the image is lost",
+          "effects": { "uptime": -5, "exposure": -5, "evidence": -20, "speed": 15 },
+          "lesson": "A safe older version shipped, but deleting the image destroyed proof. The role, the bad package and the copied keys were all left open, so another swap was possible."
+        }
+      ]
+    },
+    "AC": {
+      "turn": 3,
+      "title": "Five files copied, keys inside",
+      "mitre": "T1552",
+      "situation": "After five minutes you closed the role and blocked example-log-fmt, so both are dealt with. But the intruder copied five settings files from your backups, and each holds working keys. One is for svc-export, the account partners use to export customer data. No key has been used yet.",
+      "logs": [
+        "[02:52:05] INFO aws-iam: older sessions of role/ci-runner-prod revoked",
+        "[02:52:20] INFO ci-config: example-log-fmt blocked for all builds",
+        "[02:52:48] ALERT s3-access: 5 files copied from env-backups, including tracking-api.env and billing.env",
+        "[02:53:15] WARN key-audit: svc-export key in tracking-api.env is still active"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Replace every key in all five files at once",
+          "hint": "changes all keys together · some services restart",
+          "effects": { "uptime": -20, "exposure": -25, "evidence": 0, "speed": 25 },
+          "lesson": "Replacing every key at once left the intruder with nothing that worked. The price was downtime, because the services using those keys had to restart."
+        },
+        {
+          "id": "B",
+          "text": "Replace the svc-export key first, then the others one by one",
+          "hint": "fewer restarts · some keys wait",
+          "effects": { "uptime": -5, "exposure": -15, "evidence": 5, "speed": 10 },
+          "lesson": "Starting with svc-export protected customer data first and kept most services running. The trade-off was that the other copied keys worked a little longer."
+        },
+        {
+          "id": "C",
+          "text": "Leave the keys active and raise an alarm on every use",
+          "hint": "shows who uses them · the keys keep working",
+          "effects": { "uptime": 0, "exposure": 20, "evidence": 10, "speed": -15 },
+          "lesson": "The alarms could show every use of the keys, but an alarm does not stop anyone. All the copied keys still worked, including the one for customer data."
+        }
+      ]
+    },
+    "BA": {
+      "turn": 3,
+      "title": "Customer list on its way out",
+      "mitre": "T1567",
+      "situation": "Builds are safe again, because example-log-fmt is blocked. But the stolen role is still open, and the intruder found a key in your backups. It opens svc-export, the account partners use to export customer data. Your customer list is now being sent to an outside storage site.",
+      "logs": [
+        "[02:52:15] INFO ci-config: example-log-fmt blocked, builds running",
+        "[02:52:37] CRIT api-export: svc-export started a full customer export from 198.51.100.23",
+        "[02:53:02] ALERT api-export: sending to an outside storage site, 20% done",
+        "[02:53:20] WARN cloudtrail: role/ci-runner-prod still used from 203.0.113.7"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Cancel the export and disable svc-export",
+          "hint": "stops the export · partners lose exports",
+          "effects": { "uptime": -15, "exposure": -20, "evidence": -5, "speed": 20 },
+          "lesson": "Cancelling the export stopped the loss quickly, but partners lost their exports. The stolen role was still open, so the intruder kept another way in."
+        },
+        {
+          "id": "B",
+          "text": "Let the export finish to learn where it goes",
+          "hint": "shows the destination · the data leaves",
+          "effects": { "uptime": 0, "exposure": 25, "evidence": 20, "speed": -15 },
+          "lesson": "You learned where the data went, but the whole customer list was gone. The role and the svc-export key both still worked, so the intruder could return."
+        },
+        {
+          "id": "C",
+          "text": "Shut off svc-export and the role together, stopping builds too",
+          "hint": "closes both · builds and exports stop",
+          "effects": { "uptime": -25, "exposure": -25, "evidence": 10, "speed": 15 },
+          "lesson": "Closing svc-export and the role together shut both ways in. It cost the most uptime, because partner exports and all builds stopped."
+        }
+      ]
+    },
+    "BB": {
+      "turn": 3,
+      "title": "Blocked, then back again",
+      "mitre": "T1530",
+      "situation": "Blocking one address did not help for long. The intruder came back from a new one and is copying your backups with the same stolen role. Builds are still running, and each one still installs example-log-fmt, the package that stole the credentials.",
+      "logs": [
+        "[02:52:10] INFO s3-access: request from 203.0.113.7 denied",
+        "[02:52:26] CRIT s3-access: files copied from env-backups by role/ci-runner-prod from 198.51.100.23",
+        "[02:53:05] WARN ci-queue: new builds still install example-log-fmt"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Block the new address too, and keep builds and backups running as normal",
+          "hint": "quick to do · covers one more address",
+          "effects": { "uptime": 0, "exposure": 10, "evidence": -5, "speed": 5 },
+          "lesson": "Blocking a second address had the same weakness as the first: the intruder could switch again. The stolen role, the bad package and the copied keys were left alone."
+        },
+        {
+          "id": "B",
+          "text": "Close the backup bucket to everyone, pause backups, and keep builds running",
+          "hint": "closes the files · backups stop",
+          "effects": { "uptime": -10, "exposure": -10, "evidence": 0, "speed": 15 },
+          "lesson": "Closing the bucket protected the files, but backups stopped too. The stolen role, the bad package and the copied keys still gave the intruder ways in."
+        },
+        {
+          "id": "C",
+          "text": "Block the package, revoke the role's sessions, then save the access logs",
+          "hint": "closes the role · builds stop",
+          "effects": { "uptime": -15, "exposure": -25, "evidence": 15, "speed": 10 },
+          "lesson": "Blocking the package removed the cause, and revoking the sessions closed the role. Builds stopped, and the keys already copied still had to be replaced."
+        }
+      ]
+    },
+    "BC": {
+      "turn": 3,
+      "title": "What did they take?",
+      "mitre": "T1552",
+      "situation": "The role is closed and builds are stopped, so the stolen credentials no longer work. But files with working keys were copied from your backups. Nobody has checked which ones, and the proof on runner 07 is gone. The package example-log-fmt is still on the package list.",
+      "logs": [
+        "[02:52:09] INFO aws-iam: older sessions of role/ci-runner-prod revoked",
+        "[02:52:33] ALERT s3-access: files copied from env-backups, list not reviewed yet",
+        "[02:53:12] WARN ci-config: example-log-fmt still on the package list",
+        "[02:53:40] INFO ci-queue: all builds stopped, 8 releases waiting"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Replace every key in the backup bucket tonight and keep all builds stopped",
+          "hint": "covers every key · many services restart",
+          "effects": { "uptime": -20, "exposure": -5, "evidence": -5, "speed": 15 },
+          "lesson": "Replacing every key was safe without knowing what had been taken, but many services had to restart. The bad package still had to be blocked before builds reopened."
+        },
+        {
+          "id": "B",
+          "text": "Read access logs, replace the taken keys, reopen builds with the package blocked",
+          "hint": "finds what was copied · reading takes time",
+          "effects": { "uptime": 5, "exposure": 5, "evidence": 25, "speed": -10 },
+          "lesson": "The access logs showed what the lost runner could not. The copied keys were replaced and the package was blocked before builds reopened, but reading the logs took time."
+        },
+        {
+          "id": "C",
+          "text": "Reopen builds with the package blocked, then check logs and replace keys tomorrow",
+          "hint": "releases return tonight · the keys wait",
+          "effects": { "uptime": 15, "exposure": 20, "evidence": -5, "speed": -10 },
+          "lesson": "Blocking the package first made it safe to reopen builds. But the copied keys kept working all night, so the intruder could still use them."
+        }
+      ]
+    },
+    "CA": {
+      "turn": 3,
+      "title": "Same leak, second time",
+      "mitre": "T1552",
+      "situation": "The restart brought back the same problem. Build 4183 installed example-log-fmt on runner 08, and its hidden script stole the new credentials. The role is open to the intruder again, and they are reading your backups. The package is still on the package list.",
+      "logs": [
+        "[02:52:07] WARN ci-runner-08: build 4183 ran install script of example-log-fmt",
+        "[02:52:09] ALERT ci-runner-08: install script connected to 203.0.113.7:443",
+        "[02:53:31] CRIT s3-access: files copied from env-backups by role/ci-runner-prod from 203.0.113.7"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Revoke sessions again, remove the package, then restart builds",
+          "hint": "closes the role · releases stop for a while",
+          "effects": { "uptime": -10, "exposure": -20, "evidence": 10, "speed": 5 },
+          "lesson": "Removing the package before the restart fixed the cause this time, and revoking the sessions closed the role. The keys already copied still had to be replaced."
+        },
+        {
+          "id": "B",
+          "text": "Block the package and let the stolen session run out",
+          "hint": "releases continue · the session stays active",
+          "effects": { "uptime": 5, "exposure": 25, "evidence": -5, "speed": -15 },
+          "lesson": "Blocking the package prevented a third theft and kept releases going. But the stolen session could work for hours, and the copied keys still worked too."
+        },
+        {
+          "id": "C",
+          "text": "Delete both runners and pause all releases",
+          "hint": "quick to do · the runners' data is lost",
+          "effects": { "uptime": -20, "exposure": -5, "evidence": -25, "speed": 15 },
+          "lesson": "Deleting the runners destroyed proof and did not end the stolen session, because the credentials were already outside. The bad package and the copied keys were left alone too."
+        }
+      ]
+    },
+    "CB": {
+      "turn": 3,
+      "title": "One key got out",
+      "mitre": "T1078",
+      "situation": "The role is closed, example-log-fmt is gone and builds are running again. The disk copy shows what the script stole, and the access log shows the intruder took one file. It holds the key for svc-export, the account partners use to export customer data. Someone outside just tried it.",
+      "logs": [
+        "[02:52:11] INFO ci-queue: builds running without example-log-fmt",
+        "[02:52:29] WARN s3-access: 1 file copied at 02:41:44, env-backups/tracking-api.env",
+        "[02:53:18] CRIT api-auth: svc-export key tried from 198.51.100.23"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Replace the key now, then trace every request it made",
+          "hint": "closes the old key · partners must switch",
+          "effects": { "uptime": -10, "exposure": -5, "evidence": 20, "speed": 20 },
+          "lesson": "The saved proof pointed to one key, so the fix was small and quick. Partners had a short break while they switched keys, but nothing was left open."
+        },
+        {
+          "id": "B",
+          "text": "Keep the key active and watch what the intruder does",
+          "hint": "shows what they want · the key keeps working",
+          "effects": { "uptime": 0, "exposure": 25, "evidence": 10, "speed": -20 },
+          "lesson": "You already knew which key was stolen, so watching taught you little. The key still worked, and the intruder had more time with your customer data."
+        },
+        {
+          "id": "C",
+          "text": "Disable svc-export completely until morning",
+          "hint": "a fast full stop · partners lose exports",
+          "effects": { "uptime": -15, "exposure": -5, "evidence": 0, "speed": 25 },
+          "lesson": "Disabling svc-export was the fastest way to stop the stolen key. But partners had no exports all night, when replacing one key would have been enough."
+        }
+      ]
+    },
+    "CC": {
+      "turn": 3,
+      "title": "An export nobody ordered",
+      "mitre": "T1567",
+      "situation": "The role is closed, and builds run without example-log-fmt. But svc-export, the account partners use to export customer data, is sending your customer list to an outside storage site. Nobody has found out yet how the intruder got its key, and the proof on runner 07 is gone.",
+      "logs": [
+        "[02:52:14] INFO ci-queue: builds running without example-log-fmt",
+        "[02:52:39] CRIT api-export: svc-export started a full customer export from 198.51.100.23",
+        "[02:53:06] ALERT api-export: sending to an outside storage site, 20% done"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Cancel the export and disable svc-export",
+          "hint": "stops the export · partners lose exports",
+          "effects": { "uptime": -15, "exposure": -10, "evidence": 0, "speed": 15 },
+          "lesson": "Stopping the export protected most of the customer list, but partners lost their exports. How the key got out was still unclear, so other keys might be at risk."
+        },
+        {
+          "id": "B",
+          "text": "Pause the export, copy its log, then replace the key",
+          "hint": "keeps a record · slower to close",
+          "effects": { "uptime": -5, "exposure": -5, "evidence": 25, "speed": -10 },
+          "lesson": "Copying the log recovered some of the proof lost with runner 07. The pause stopped the data and the new key shut the intruder out, but it took longer."
+        },
+        {
+          "id": "C",
+          "text": "Let it finish and ask the storage site to delete it",
+          "hint": "partner exports continue · the data leaves",
+          "effects": { "uptime": 5, "exposure": 25, "evidence": -5, "speed": -25 },
+          "lesson": "Partner exports kept running, but the customer list was gone and other copies could exist. Asking the site to delete it also removed proof. The stolen key still worked."
+        }
+      ]
+    }
+  }
+}
