@@ -62,6 +62,8 @@ The specs follow the decisions.
 4. **Accounts and saved data:** the design's scope has no login, database, saved runs or leaderboard. The checks add them.
 5. **Offline mode:** the design uses it when there is no key or after grading. The decision is that players can always choose it.
 6. **Turn format:** the design's data format has no title or option hints, but its mockups show them. The decision is to add both.
+7. **Log source:** the Turn 2 mockup shows the source `backup job`. The decision is that a source has no spaces, so a missing source can be detected.
+8. **Offline branches:** the design's data format puts `next` inside a turn. The turn format allows no extra fields, so a story file must keep `next` outside the turn object.
 
 ## Confirmed readings
 
