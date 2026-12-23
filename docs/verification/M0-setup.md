@@ -9,7 +9,7 @@ Checked on 2026-12-23, on `main` at `4b427c7` plus the changes for issue #6.
 | [#1](https://github.com/SZ-io/Incident-Command/pull/1) | #3 | FastAPI app with `GET /health`, empty app packages, import-rule tests, pre-commit (gitleaks, ruff) | 2026-12-23 |
 | [#2](https://github.com/SZ-io/Incident-Command/pull/2) | #4 | Five OpenSpec specs, `docs/intent.md`, design PDF | 2026-12-23 |
 | [#35](https://github.com/SZ-io/Incident-Command/pull/35) | #5 | `users` and `runs` tables, Alembic migration `0001`, database tests | 2026-12-23 |
-| This PR (branch `chore/ci`) | #6 | CI workflow (tests and lint, secret scan, strict spec validation), this file, README badge | Not yet |
+| [#36](https://github.com/SZ-io/Incident-Command/pull/36) | #6 | CI workflow (tests and lint, secret scan, strict spec validation), this file, README badge | Not yet |
 
 ## Checks run locally
 
