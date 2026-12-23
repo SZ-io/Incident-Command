@@ -6,7 +6,7 @@ Keep every turn realistic, safe and a real trade-off. One validator applies the 
 ## Requirements
 
 ### Requirement: Reject bad turns
-The validator SHALL check every turn before a player can see it. It SHALL reject a turn that breaks any rule in this spec, without repairing it, and SHALL name the broken rule.
+The validator SHALL check every turn before a player can see it. It SHALL reject a turn that breaks any rule in this spec and SHALL name every broken rule and where it was broken. If the turn format is broken, it SHALL report only the format errors. It SHALL NOT repair a turn, except for removing one code fence around the whole JSON.
 
 #### Scenario: Check 9 - bad AI turns
 - **WHEN** the validator receives otherwise valid turns that each have one of these faults: only 2 options; a meter change over +/-25; a real (non-reserved) IP address; an unknown MITRE technique; an option that improves every meter; an option that ruins every meter
@@ -17,22 +17,55 @@ The validator SHALL check every turn before a player can see it. It SHALL reject
 - **WHEN** a turn follows every rule in this spec
 - **THEN** the validator accepts it unchanged
 
+#### Scenario: Several broken rules
+- **WHEN** a turn has the correct format, but its title is too long and its option B improves every meter
+- **THEN** the rejection names both rules
+- **AND** it says that the trade-off fault is in option B
+
 ### Requirement: Turn format
-A turn SHALL be valid JSON matching the turn schema: turn number, title, MITRE ID, situation, log lines, and exactly three options with IDs A, B and C. Each option SHALL have a text, a short hint, a change for each of the four meters, and a lesson note.
+A turn SHALL be valid JSON matching the turn schema: turn number, title, MITRE ID, situation, log lines, and exactly three options with IDs A, B and C, in that order. Each option SHALL have a text, a short hint, a change for each of the four meters, and a lesson note. Meter changes SHALL be whole numbers. Text SHALL NOT be blank, and fields outside the schema SHALL be rejected.
 
 #### Scenario: Broken format
 - **WHEN** a turn is not valid JSON, or a required field such as the title or a hint is missing
 - **THEN** it is rejected
 
+#### Scenario: Blank text
+- **WHEN** a lesson note is empty or contains only spaces
+- **THEN** the turn is rejected
+
+#### Scenario: Meter change is not a whole number
+- **WHEN** a meter change is 10.5 or the text "10"
+- **THEN** the turn is rejected, and the value is not converted
+
+#### Scenario: Extra field
+- **WHEN** a turn has a field that is not in the schema, such as `severity`
+- **THEN** it is rejected
+
+#### Scenario: Wrong option order
+- **WHEN** the options of a turn come in the order B, A, C, or two of them have the ID A
+- **THEN** the turn is rejected
+
 ### Requirement: Length limits
-A turn SHALL have a title under 8 words, a situation under 60 words, option texts under 15 words each, option hints under 10 words each, and 3-4 log lines.
+A turn SHALL have a title under 8 words, a situation under 60 words, option texts under 15 words each, option hints under 10 words each, lesson notes under 30 words each, and 3-4 log lines of at most 160 characters each. Words SHALL be counted as the parts of a text separated by whitespace.
 
 #### Scenario: Turn too long
 - **WHEN** a turn has an 8-word title, a 60-word situation, a 15-word option text, a 10-word hint, or 5 log lines
 - **THEN** it is rejected
 
+#### Scenario: Longest allowed turn
+- **WHEN** an otherwise valid turn has a 7-word title, a 59-word situation, 14-word option texts, 9-word hints, 29-word lesson notes and 4 log lines of 160 characters
+- **THEN** it is accepted
+
+#### Scenario: Lesson note or log line too long
+- **WHEN** a turn has a 30-word lesson note or a log line of 161 characters
+- **THEN** it is rejected
+
+#### Scenario: Too few log lines
+- **WHEN** a turn has 2 log lines
+- **THEN** it is rejected
+
 ### Requirement: Log line pattern
-Every log line SHALL contain a timestamp, level, source and message, in the form `[02:44:12] CRIT aws-iam: message`. The level SHALL be INFO, WARN, ALERT or CRIT.
+Every log line SHALL contain a timestamp, level, source and message, in the form `[02:44:12] CRIT aws-iam: message`. The timestamp SHALL be a real 24-hour time. The level SHALL be INFO, WARN, ALERT or CRIT. The source SHALL NOT contain spaces.
 
 #### Scenario: Malformed log line
 - **WHEN** a log line has no timestamp, level, source or message
@@ -42,8 +75,16 @@ Every log line SHALL contain a timestamp, level, source and message, in the form
 - **WHEN** a log line has the level DEBUG
 - **THEN** the turn is rejected
 
+#### Scenario: Impossible time
+- **WHEN** a log line has the timestamp `[25:61:00]`
+- **THEN** the turn is rejected
+
+#### Scenario: Source with a space
+- **WHEN** a log line is `[02:44:25] INFO backup job: bucket being read`
+- **THEN** the turn is rejected
+
 ### Requirement: Safe IP addresses
-Every IP address in any text of a turn SHALL be in 203.0.113.x or 198.51.100.x.
+Every IP address in any text of a turn, including hints and lesson notes, SHALL be in 203.0.113.x or 198.51.100.x and written in plain dotted form. IPv6 addresses and disguised addresses such as `185.220.101[.]44` SHALL be rejected. Any number with four dot-separated parts SHALL count as an IP address.
 
 #### Scenario: Allowed address
 - **WHEN** a turn that is otherwise valid mentions 203.0.113.7
@@ -53,15 +94,31 @@ Every IP address in any text of a turn SHALL be in 203.0.113.x or 198.51.100.x.
 - **WHEN** the situation or an option mentions 185.220.101.44
 - **THEN** the turn is rejected
 
+#### Scenario: Address with a port
+- **WHEN** one log line mentions 198.51.100.20:443 and, in another turn, a log line mentions 185.220.101.44:443
+- **THEN** the first turn is accepted and the second is rejected
+
+#### Scenario: IPv6 or disguised address
+- **WHEN** a turn mentions 2001:db8::1 or 185.220.101[.]44
+- **THEN** it is rejected
+
+#### Scenario: Text that only looks like an address
+- **WHEN** an otherwise valid turn mentions the time 02:44:12, the version 1.29.3 and the resource `arn:aws:s3:::env-backups`
+- **THEN** it is accepted
+
 ### Requirement: Allowed MITRE techniques
-The MITRE ID of a turn SHALL be one of the allowed techniques: T1078, T1190, T1195, T1552, T1530, T1567, T1486 or T1496.
+The MITRE ID of a turn SHALL be exactly one of the allowed techniques: T1078, T1190, T1195, T1552, T1530, T1567, T1486 or T1496. Sub-technique IDs SHALL be rejected.
 
 #### Scenario: Real technique that is not on the list
 - **WHEN** a turn uses T1059, a real MITRE ID that is not on the allowed list
 - **THEN** it is rejected
 
+#### Scenario: Sub-technique
+- **WHEN** a turn uses T1552.001
+- **THEN** it is rejected
+
 ### Requirement: Real trade-off
-Every option SHALL improve at least one meter and worsen at least one. Higher is better for uptime, evidence and speed; lower is better for exposure.
+Every option SHALL improve at least one meter and worsen at least one. Higher is better for uptime, evidence and speed; lower is better for exposure. A change of 0 SHALL count as neither. The rule SHALL use the change written in the turn, whatever the current meters are.
 
 #### Scenario: Exposure counts in reverse
 - **WHEN** an option has uptime +10, exposure -10, evidence +5 and speed +5
@@ -72,10 +129,14 @@ Every option SHALL improve at least one meter and worsen at least one. Higher is
 - **THEN** the turn is rejected
 
 ### Requirement: Distinct options
-The three options of a turn SHALL differ clearly from each other: no two options have the same text, and every pair differs by at least 10 points in the change to at least one meter.
+The three options of a turn SHALL differ clearly from each other: no two options have the same text, ignoring upper and lower case and extra spaces, and every pair differs by at least 10 points in the change to at least one meter.
 
 #### Scenario: Repeated option
 - **WHEN** two options have the same text
+- **THEN** the turn is rejected
+
+#### Scenario: Same text in another case
+- **WHEN** two options have the texts "Revoke the role" and "revoke  the ROLE"
 - **THEN** the turn is rejected
 
 #### Scenario: Nearly equal effects
@@ -115,3 +176,33 @@ A script SHALL generate 30 live turns with a chosen model and report how many th
 #### Scenario: Pass mark
 - **WHEN** one model has 27 of 30 turns accepted on the first attempt and another has 26
 - **THEN** the first model passes and the second fails
+
+### Requirement: Code fence around a turn
+When the text of a turn is wrapped in a single Markdown code fence, the validator SHALL remove the fence before parsing the JSON. The opening line SHALL be three backticks, alone or followed by `json`, and the closing line three backticks. Only whitespace is allowed outside the fence.
+
+#### Scenario: Fenced turn
+- **WHEN** a valid turn is wrapped in one code fence, with or without the `json` label
+- **THEN** it is accepted, with the same content as without the fence
+
+#### Scenario: Text outside the fence
+- **WHEN** a fenced turn has a sentence before or after the fence, such as "Here is the turn:"
+- **THEN** it is rejected
+
+#### Scenario: Fence is broken or repeated
+- **WHEN** the fence is not closed, or the turn is wrapped in two fences
+- **THEN** the turn is rejected
+
+#### Scenario: Broken JSON inside a fence
+- **WHEN** the JSON inside the fence has a trailing comma
+- **THEN** the turn is rejected, and the comma is not removed
+
+### Requirement: Turn number
+The turn number SHALL be 1, 2 or 3, and SHALL match the turn that the run or story expects at that point.
+
+#### Scenario: Wrong turn number
+- **WHEN** Turn 2 is expected and the turn has the number 3
+- **THEN** it is rejected
+
+#### Scenario: Turn number out of range
+- **WHEN** a turn has the number 0 or 4
+- **THEN** it is rejected
