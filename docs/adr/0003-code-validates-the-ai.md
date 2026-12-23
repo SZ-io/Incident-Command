@@ -9,4 +9,4 @@
 - A rejection names every broken rule, so the error can go into a retry prompt.
 - Strict rules mean more rejected turns. The chosen model must get at least 27 of 30 turns accepted on the first attempt.
 
-The validator exists. Scoring (#8) and retry (#23) are not built yet.
+The validator and scoring exist. Retry (#23) is not built yet.

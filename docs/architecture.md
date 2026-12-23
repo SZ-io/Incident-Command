@@ -7,11 +7,11 @@ What exists now. Planned work is in [roadmap.md](roadmap.md); exact behaviour is
 | Path | Contents now |
 |---|---|
 | `app/main.py` | The FastAPI app, with one route: `GET /health` |
-| `app/game` | The turn format (`turn.py`) and the turn validator (`validator.py`) |
+| `app/game` | The turn format (`turn.py`), the turn validator (`validator.py`) and the meters, score and rank (`scoring.py`) |
 | `app/db` | Engine and session (`engine.py`), tables (`models.py`) and Alembic migrations |
 | `app/api`, `app/auth`, `app/llm`, `app/prompts`, `app/stories`, `app/web` | Empty |
 
-The parts are not connected yet: no route uses the validator or the database.
+The parts are not connected yet: no route uses the validator, the scoring or the database.
 
 ## Import rules
 

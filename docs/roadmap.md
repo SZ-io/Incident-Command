@@ -5,7 +5,7 @@ Milestones and issues from GitHub, as of 2026-12-23. GitHub is the source; every
 | Milestone | Goal | Status |
 |---|---|---|
 | M0 Setup | Repo, specs, database and CI are ready for game code. | Done, 4 of 4 issues closed |
-| M1 Offline game | A complete offline game in the browser, without AI. Login and saving come in M2. | In progress, 2 of 10 issues closed |
+| M1 Offline game | A complete offline game in the browser, without AI. Login and saving come in M2. | In progress, 3 of 10 issues closed |
 | M2 Accounts and data | Login, saved runs, My runs and the leaderboard, then review 1. | Not started, 0 of 5 issues closed |
 | M3 Live AI | AI-written turns and debrief with retry, prefetch, limits and key safety, then review 2. | Not started, 0 of 9 issues closed |
 | M4 Finish | Remaining fixes, deployment, docs and demo. | Not started, 0 of 5 issues closed |
@@ -24,7 +24,7 @@ Milestones and issues from GitHub, as of 2026-12-23. GitHub is the source; every
 | Issue | Title | Status |
 |---|---|---|
 | [#7](https://github.com/SZ-io/Incident-Command/issues/7) | Turn schema and validator | Done |
-| [#8](https://github.com/SZ-io/Incident-Command/issues/8) | Scoring | Open |
+| [#8](https://github.com/SZ-io/Incident-Command/issues/8) | Scoring | Done |
 | [#9](https://github.com/SZ-io/Incident-Command/issues/9) | Story format and loader | Open |
 | [#10](https://github.com/SZ-io/Incident-Command/issues/10) | Offline story 1 | Open |
 | [#11](https://github.com/SZ-io/Incident-Command/issues/11) | Game API | Open |
