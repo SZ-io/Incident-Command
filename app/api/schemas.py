@@ -1,0 +1,150 @@
+"""What the API accepts and returns.
+
+Responses are built field by field and never contain a Turn, so an option's effects
+cannot leak. Lessons appear only in the debrief.
+"""
+
+from typing import Annotated, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.game import MITRE_TECHNIQUES, Meters, Run, Turn, rank, score
+from app.stories import Story
+
+
+class RequestBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class StartRequest(RequestBody):
+    story_id: str
+
+
+class ChoiceRequest(RequestBody):
+    turn: Annotated[int, Field(strict=True, ge=1, le=3)]
+    option: Literal["A", "B", "C"]
+
+
+class StorySummary(BaseModel):
+    id: str
+    title: str
+    intro: str
+
+
+class StoryName(BaseModel):
+    id: str
+    title: str
+
+
+class MetersView(BaseModel):
+    uptime: int
+    exposure: int  # raw: lower is better
+    evidence: int
+    speed: int
+
+
+class Mitre(BaseModel):
+    id: str
+    name: str
+
+
+class OptionView(BaseModel):
+    id: str
+    text: str
+    hint: str
+
+
+class TurnView(BaseModel):
+    number: int
+    title: str
+    mitre: Mitre
+    situation: str
+    logs: list[str]
+    options: list[OptionView]
+
+
+class Lesson(BaseModel):
+    turn: int
+    title: str
+    option: str
+    text: str
+    lesson: str
+
+
+class Debrief(BaseModel):
+    lessons: list[Lesson]
+
+
+class Result(BaseModel):
+    score: int
+    rank: str
+    debrief: Debrief
+
+
+class RunView(BaseModel):
+    id: UUID
+    mode: Literal["live", "offline"]
+    status: Literal["playing", "finished"]
+    story: StoryName
+    path: str
+    meters: MetersView
+    turn: TurnView | None  # None when finished
+    result: Result | None  # None while playing
+
+
+def story_summary(story: Story) -> StorySummary:
+    return StorySummary(id=story.id, title=story.title, intro=story.intro)
+
+
+def run_view(run: Run, story: Story) -> RunView:
+    return RunView(
+        id=run.id,
+        mode=run.mode,
+        status="finished" if run.finished else "playing",
+        story=StoryName(id=story.id, title=story.title),
+        path=run.path,
+        meters=meters_view(run.meters),
+        turn=None if run.finished else turn_view(run.turns[-1]),
+        result=result_view(run) if run.finished else None,
+    )
+
+
+def meters_view(meters: Meters) -> MetersView:
+    return MetersView(
+        uptime=meters.uptime,
+        exposure=meters.exposure,
+        evidence=meters.evidence,
+        speed=meters.speed,
+    )
+
+
+def turn_view(turn: Turn) -> TurnView:
+    return TurnView(
+        number=turn.turn,
+        title=turn.title,
+        mitre=Mitre(id=turn.mitre, name=MITRE_TECHNIQUES[turn.mitre]),
+        situation=turn.situation,
+        logs=list(turn.logs),
+        options=[
+            OptionView(id=option.id, text=option.text, hint=option.hint)
+            for option in turn.options
+        ],
+    )
+
+
+def result_view(run: Run) -> Result:
+    points = score(run.meters)
+    lessons = [
+        Lesson(
+            turn=turn.turn,
+            title=turn.title,
+            option=option.id,
+            text=option.text,
+            lesson=option.lesson,
+        )
+        for turn, chosen in zip(run.turns, run.path, strict=True)
+        for option in turn.options
+        if option.id == chosen
+    ]
+    return Result(score=points, rank=rank(points), debrief=Debrief(lessons=lessons))

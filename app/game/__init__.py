@@ -1,3 +1,4 @@
+from .run import ChoiceRejected, Run
 from .scoring import START, Meters, apply_effects, rank, score
 from .turn import Effects, Option, Turn
 from .validator import (
@@ -11,10 +12,12 @@ from .validator import (
 __all__ = [
     "MITRE_TECHNIQUES",
     "START",
+    "ChoiceRejected",
     "Effects",
     "Meters",
     "Option",
     "RuleError",
+    "Run",
     "Turn",
     "TurnRejected",
     "apply_effects",

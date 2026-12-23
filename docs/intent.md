@@ -41,7 +41,7 @@ Incident response means making quick decisions with no perfect answer: stopping 
 
 ## Course requirements
 
-Nothing here is built yet. "Where it is met" names the spec and the planned package.
+None of these is complete yet. The database tables and the API for offline runs exist, but login, saved runs and the leaderboard do not. "Where it is met" names the spec and the package.
 
 | Requirement | Where it is met | Proven by |
 |---|---|---|
@@ -65,6 +65,7 @@ The specs follow the decisions.
 7. **Log source:** the Turn 2 mockup shows the source `backup job`. The decision is that a source has no spaces, so a missing source can be detected.
 8. **Offline branches:** the design's data format puts `next` inside a turn. The turn format allows no extra fields, so a story file has no `next`. Each turn is stored under the choices that lead to it, such as `AB`.
 9. **Starting meters:** the design's data format puts a `start` block in each story. The decision is that every run starts from the same meters, fixed in code, so story files have no `start`.
+10. **Offline debrief:** the design's debrief has "went well" and "to improve". The decision is that an offline debrief is one list of the three chosen lessons, because one lesson often covers both.
 
 ## Confirmed readings
 
