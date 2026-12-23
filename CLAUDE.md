@@ -52,7 +52,7 @@ Import rules (the first four are enforced by `tests/test_architecture.py`):
 
 ## Workflow
 
-- Never commit or push unless the user runs `/ship` or asks. Squash merge.
+- Never commit or push unless the user runs `/ship` or asks. Normal merge, 2-4 logical commits per PR.
 - One issue = one OpenSpec change = one branch = one fresh session.
 - Same error twice: stop and rewrite the spec.
 - Only 2 big reviews (after M2 and M3), one fix pass each. Warn the user before big builds and reviews.
