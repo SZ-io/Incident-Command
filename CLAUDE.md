@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Incident-Command is a 3-turn incident-response game (HIT course project): FastAPI and Postgres, with login and a leaderboard.
-Status: `GET /health` and the database (`app/db`) work; the other packages below are empty. CI runs tests, lint, a secret scan and spec validation. No game code yet.
+Status: `GET /health`, the database (`app/db`) and the turn validator (`app/game`) work; the other packages below are empty. CI runs tests, lint, a secret scan and spec validation. The game is not playable yet.
 
 ## Design constraints
 
