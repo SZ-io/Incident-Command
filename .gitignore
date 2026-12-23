@@ -59,6 +59,8 @@ cover/
 # Django stuff:
 *.log
 local_settings.py
+incident_command.db
+incident_command.db-journal
 db.sqlite3
 db.sqlite3-journal
 
