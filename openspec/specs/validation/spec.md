@@ -192,6 +192,13 @@ An offline story SHALL be a full tree of 13 turns (1 for Turn 1, 3 for Turn 2, 9
 - **WHEN** a folder has one valid story and two bad ones
 - **THEN** loading fails, and the rejection lists the problems of both bad stories
 
+### Requirement: Offline story ranks
+Every stored offline story SHALL have at least one path that ends in rank S and at least one that ends in rank C, using the meters, score and rank rules of the game spec.
+
+#### Scenario: Best and worst rank can be reached
+- **WHEN** all 27 paths of each stored story are played and scored
+- **THEN** every story has at least one path with rank S and at least one with rank C
+
 ### Requirement: Constrained prompt
 Every prompt for a live turn SHALL include the allowed MITRE techniques with descriptions, the list of settings, and one or two example turns. The settings SHALL be: CI/CD pipeline, Kubernetes cluster, cloud storage, public web app, employee identity/SSO and database server. The call SHALL use a temperature of 0.3-0.5.
 
