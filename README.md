@@ -1,2 +1,14 @@
 # Incident-Command
 A 3-turn incident-response game. AI writes each turn live or you play an offline story, code validates it and scores uptime, exposure, evidence and speed. FastAPI, Postgres, login and leaderboard. HIT course project.
+
+## Development
+
+Requires [uv](https://docs.astral.sh/uv/).
+
+```sh
+uv sync                                # create .venv and install dependencies
+uv run pre-commit install              # enable secret scanning and ruff on commit
+uv run uvicorn app.main:app --reload   # run: http://127.0.0.1:8000/health
+uv run pytest                          # test
+uv run ruff check .                    # lint
+```

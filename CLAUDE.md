@@ -1,0 +1,58 @@
+# CLAUDE.md
+
+Incident-Command is a 3-turn incident-response game (HIT course project): FastAPI and Postgres, with login and a leaderboard.
+Status: scaffold only. `GET /health` works; the packages below are empty. No game code, database or CI yet.
+
+## Design constraints
+
+- **Two story sources:** each turn is written live by an AI or comes from an offline story. The game must be playable without the AI.
+- **Code is the authority, not the AI:** the AI writes the turn; code validates it and computes the score.
+- **Four score dimensions:** uptime, exposure, evidence and speed.
+- API keys and database URLs come from environment variables (`.env.example`, `SECURITY.md`).
+
+## Commands
+
+```sh
+uv sync                                          # create .venv and install dependencies
+uv run pre-commit install                        # once per clone: gitleaks and ruff on commit
+uv run uvicorn app.main:app --reload             # run
+uv run pytest                                    # all tests
+uv run pytest tests/test_health.py::test_health  # single test
+uv run ruff check .                              # lint
+uv run pre-commit run --all-files                # all hooks (tracked files only)
+```
+
+## Layout
+
+- `app/api`: HTTP routes; api routes stay thin
+- `app/game`: turn validation, rules and scoring; pure Python
+- `app/stories`: offline stories
+- `app/llm`: OpenRouter client
+- `app/prompts`: AI prompt text
+- `app/db`: database models and queries
+- `app/auth`: login, password hashing and tokens
+- `app/web`: browser UI
+
+Import rules (the first four are enforced by `tests/test_architecture.py`):
+- `app/game` imports no other app package, nor fastapi, sqlalchemy or httpx
+- Only `app/llm` imports httpx
+- Only `app/db` imports sqlalchemy
+- No import cycles between app packages
+- Import from a package, not its files
+
+## Review focus
+
+- Password hashing and token expiry
+- Users see only their own runs: every run query is filtered by user
+- The API key never reaches the browser; AI text is escaped in the UI
+- Per-user live-run limit
+- Validator and scoring match the OpenSpec scenarios
+- AI errors, exhausted retries and prefetch races
+
+## Workflow
+
+- Never commit or push unless the user runs `/ship` or asks. Squash merge.
+- One issue = one OpenSpec change = one branch = one fresh session.
+- Same error twice: stop and rewrite the spec.
+- Only 2 big reviews (after M2 and M3), one fix pass each. Warn the user before big builds and reviews.
+- Mock OpenRouter in tests. Use `@path` instead of searching. Reply in one language per message.
