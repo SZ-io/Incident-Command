@@ -1,4 +1,7 @@
 # Incident-Command
+
+[![CI](https://github.com/SZ-io/Incident-Command/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/SZ-io/Incident-Command/actions/workflows/ci.yml)
+
 A 3-turn incident-response game. AI writes each turn live or you play an offline story, code validates it and scores uptime, exposure, evidence and speed. FastAPI, Postgres, login and leaderboard. HIT course project.
 
 ## Development
