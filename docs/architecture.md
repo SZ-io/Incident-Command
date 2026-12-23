@@ -9,7 +9,7 @@ What exists now. Planned work is in [roadmap.md](roadmap.md); exact behaviour is
 | `app/main.py` | The FastAPI app, with one route: `GET /health` |
 | `app/game` | The turn format (`turn.py`), the turn validator (`validator.py`) and the meters, score and rank (`scoring.py`) |
 | `app/db` | Engine and session (`engine.py`), tables (`models.py`) and Alembic migrations |
-| `app/stories` | The offline story loader (`loader.py`), which checks every turn with the validator from `app/game`. No stories yet |
+| `app/stories` | The offline story loader (`loader.py`), which checks every turn with the validator from `app/game`, and one story, `cicd-token-leak.json` |
 | `app/api`, `app/auth`, `app/llm`, `app/prompts`, `app/web` | Empty |
 
 The parts are not connected yet: no route uses the validator, the scoring, the story loader or the database.

@@ -1,6 +1,6 @@
 # How it works
 
-This page covers the three game parts that exist so far: the turn validator, the scoring and the offline story loader.
+This page covers the three game parts that exist so far: the turn validator, the scoring and the offline stories.
 
 ## Turn validator
 
@@ -58,7 +58,7 @@ Exposure stops at 0 in turn 1. The average is (80 + 100 + 80 + 50) / 4 = 77.5, s
 
 ## Offline stories
 
-An offline story is one JSON file in `app/stories`. The file name is the story's ID: `cicd-token-leak.json` has the ID `cicd-token-leak`. There are no stories yet.
+An offline story is one JSON file in `app/stories`. The file name is the story's ID: `cicd-token-leak.json` has the ID `cicd-token-leak`. It is the only story so far: a stolen build credential, with 13 turns and 27 paths.
 
 The file has a title, a short intro and 13 turns, and nothing else:
 
@@ -87,14 +87,20 @@ Each turn is stored under the choices that lead to it. So there is 1 first turn 
 
 The loader reads every story in the folder. If any story is bad, loading fails, and the error lists the problems of all bad stories. If a file is not valid JSON, that is the only problem reported for it.
 
+### Ranks every story must reach
+
+Every stored story needs at least one path that ends in rank S and one that ends in rank C. The loader does not check this. A test plays all 27 paths of each story with the real scoring code, and another test makes sure that at least one story exists.
+
+In `cicd-token-leak`, 2 paths end in S, 8 in A, 12 in B and 5 in C.
+
 ### Example
 
-This story has no title, option B in branch `AC` improves every meter, and branch `CB` is missing:
+Suppose a file `broken-story.json` has no title, its option B in branch `AC` improves every meter, and its branch `CB` is missing. The error is:
 
 ```text
-story_format (cicd-token-leak.title): must be text, not blank
-trade_off (cicd-token-leak.turns["AC"].options.B): worsens no meter; it must worsen at least one
-story_tree (cicd-token-leak.turns["CB"]): is missing
+story_format (broken-story.title): must be text, not blank
+trade_off (broken-story.turns["AC"].options.B): worsens no meter; it must worsen at least one
+story_tree (broken-story.turns["CB"]): is missing
 ```
 
 ## Where it is
@@ -103,6 +109,6 @@ story_tree (cicd-token-leak.turns["CB"]): is missing
 |---|---|---|---|
 | Turn validator | `app/game/validator.py` | `tests/test_turn_validator.py` | `openspec/specs/validation/spec.md` |
 | Scoring | `app/game/scoring.py` | `tests/test_scoring.py` | `openspec/specs/game/spec.md` |
-| Offline stories | `app/stories/loader.py` | `tests/test_stories.py` | `openspec/specs/validation/spec.md` |
+| Offline stories | `app/stories/loader.py`, `app/stories/cicd-token-leak.json` | `tests/test_stories.py` | `openspec/specs/validation/spec.md` |
 
 The story loader uses the turn validator. Nothing else in the app calls these parts yet. The validator and scoring are meant for both AI turns and offline stories.
