@@ -6,13 +6,24 @@ What exists now. Planned work is in [roadmap.md](roadmap.md); exact behaviour is
 
 | Path | Contents now |
 |---|---|
-| `app/main.py` | The FastAPI app, with one route: `GET /health` |
-| `app/game` | The turn format (`turn.py`), the turn validator (`validator.py`) and the meters, score and rank (`scoring.py`) |
+| `app/main.py` | The FastAPI app: loads the stories and creates the run store at startup, adds the routes of `app/api`, and has `GET /health` |
+| `app/api` | The four game routes (`routes.py`), what they accept and return (`schemas.py`) and the runs in memory (`store.py`) |
+| `app/game` | The turn format (`turn.py`), the turn validator (`validator.py`), the meters, score and rank (`scoring.py`) and the rules of one run (`run.py`) |
 | `app/db` | Engine and session (`engine.py`), tables (`models.py`) and Alembic migrations |
 | `app/stories` | The offline story loader (`loader.py`), which checks every turn with the validator from `app/game`, and one story, `cicd-token-leak.json` |
-| `app/api`, `app/auth`, `app/llm`, `app/prompts`, `app/web` | Empty |
+| `app/auth`, `app/llm`, `app/prompts`, `app/web` | Empty |
 
-The parts are not connected yet: no route uses the validator, the scoring, the story loader or the database.
+## How the parts connect
+
+At startup, `app/main.py` loads every story, and the loader checks each turn with the validator. A bad story stops the app.
+
+For each choice:
+
+1. The route in `app/api` passes the choice to the run store.
+2. The store locks, finds the run and lets `app/game` check the choice and compute the new meters. The route's code adds the next turn from the story. Only then is the new run stored.
+3. `schemas.py` builds the response. It leaves out the meter changes, and the lessons until the debrief.
+
+Runs live in the memory of one server process, not in the database ([ADR 0007](adr/0007-runs-in-memory.md)). No route uses the database yet, and there is no login.
 
 ## Import rules
 

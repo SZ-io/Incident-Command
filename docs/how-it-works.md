@@ -1,6 +1,6 @@
 # How it works
 
-This page covers the three game parts that exist so far: the turn validator, the scoring and the offline stories.
+This page covers the four game parts that exist so far: the turn validator, the scoring, the offline stories and the game API. There is no game screen yet, but a full offline run can be played through the API.
 
 ## Turn validator
 
@@ -103,12 +103,73 @@ trade_off (broken-story.turns["AC"].options.B): worsens no meter; it must worsen
 story_tree (broken-story.turns["CB"]): is missing
 ```
 
+## Game API
+
+The API lets a player play an offline story from start to end. It has four routes:
+
+| Route | Send | Returns |
+|---|---|---|
+| `GET /api/stories` | | The stories, each with its ID, title and intro |
+| `POST /api/runs` | `{"story_id": "cicd-token-leak"}` | A new run at turn 1 |
+| `GET /api/runs/{run_id}` | | The run as it is now |
+| `POST /api/runs/{run_id}/choices` | `{"turn": 1, "option": "A"}` | The run after the choice |
+
+The last three return a run in the same form: its ID, mode, status, story, path, meters, `turn` and `result`. While the run is being played, `turn` holds the current turn and `result` is null. After the third choice, `turn` is null and `result` holds the score, the rank and the debrief: the lessons of the three chosen options, in turn order.
+
+- The meter changes of an option are never sent. Lessons are sent only in the debrief.
+- Exposure is sent as the raw meter, where lower is better.
+- There is no login yet. Anyone who has a run's ID can read and play that run.
+
+### Example
+
+A player starts `cicd-token-leak` and picks A, then A, then C:
+
+| Step | Uptime | Exposure | Evidence | Speed |
+|---|---|---|---|---|
+| Start | 95 | 10 | 50 | 50 |
+| Turn 1: A | 90 | 20 | 70 | 60 |
+| Turn 2: A | 80 | 5 | 75 | 80 |
+| Turn 3: C | 95 | 0 | 95 | 70 |
+
+The last response, with the lessons left out:
+
+```text
+{
+  "id": "...",
+  "mode": "offline",
+  "status": "finished",
+  "story": {"id": "cicd-token-leak", "title": "CI/CD token leak"},
+  "path": "AAC",
+  "meters": {"uptime": 95, "exposure": 0, "evidence": 95, "speed": 70},
+  "turn": null,
+  "result": {"score": 90, "rank": "S", "debrief": {"lessons": [...]}}
+}
+```
+
+### When a request is rejected
+
+A rejected request never changes a run.
+
+| Status | Reason |
+|---|---|
+| 404 | The story or run does not exist |
+| 409 | The choice is not for the current turn, or the run is finished. A choice sent twice also gets this the second time |
+| 422 | The option is not A, B or C, the turn is not 1, 2 or 3, the run ID is malformed, or a field is missing or unexpected |
+
+### Where runs are kept
+
+Runs are kept in the server's memory, not in the database. A restart loses them, and only the newest 1,000 are kept. A lost run gives 404, and the player starts a new one. The reasons are in [ADR 0007](adr/0007-runs-in-memory.md).
+
+The stories are loaded once, when the app starts. If any story is bad, the app does not start.
+
 ## Where it is
 
 | Part | Code | Tests | Exact rules |
 |---|---|---|---|
 | Turn validator | `app/game/validator.py` | `tests/test_turn_validator.py` | `openspec/specs/validation/spec.md` |
 | Scoring | `app/game/scoring.py` | `tests/test_scoring.py` | `openspec/specs/game/spec.md` |
+| Rules of a run | `app/game/run.py` | `tests/test_run.py` | `openspec/specs/game/spec.md` |
 | Offline stories | `app/stories/loader.py`, `app/stories/cicd-token-leak.json` | `tests/test_stories.py` | `openspec/specs/validation/spec.md` |
+| Game API | `app/api/routes.py`, `app/api/schemas.py`, `app/api/store.py` | `tests/test_api.py` | `openspec/specs/game/spec.md` |
 
-The story loader uses the turn validator. Nothing else in the app calls these parts yet. The validator and scoring are meant for both AI turns and offline stories.
+The story loader uses the turn validator, and the API uses the stories, the run rules and the scoring. The validator, run rules and scoring are meant for both AI turns and offline stories.
