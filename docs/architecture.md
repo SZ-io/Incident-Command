@@ -16,6 +16,31 @@ What exists now. Planned work is in [roadmap.md](roadmap.md); exact behaviour is
 
 ## How the parts connect
 
+An offline run, from the browser and back:
+
+```mermaid
+sequenceDiagram
+    participant B as Browser (app/web)
+    participant A as app/api
+    participant G as app/game
+    participant S as app/stories
+    Note over S,G: At startup, every story turn is validated
+    B->>A: POST /api/runs (story)
+    A->>S: first turn
+    A-->>B: run at turn 1
+    loop three choices
+        B->>A: POST /api/runs/{id}/choices
+        A->>G: check the choice, compute the meters
+        opt after choices 1 and 2
+            A->>S: next turn for this path
+        end
+        opt after choice 3
+            A->>G: score and rank
+        end
+        A-->>B: next turn, or the debrief
+    end
+```
+
 At startup, `app/main.py` loads every story, and the loader checks each turn with the validator. A bad story stops the app.
 
 For each choice:
