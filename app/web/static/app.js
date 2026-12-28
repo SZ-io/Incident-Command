@@ -6,12 +6,15 @@ import * as screens from "./screens.js";
 const SAVED = "incident-command";
 const HIGHLIGHT_MS = 280; // the chosen option stays lit at least this long
 const PAUSE_MS = 500; // a new screen ignores input, so a double click counts once
+const STEP_MS = 450; // each loading step
+const LOADED_MS = 300; // the finished loading screen, before Turn 1
 
 const game = document.getElementById("game");
 const status = document.getElementById("status");
 
 let run = null; // the run on screen
 let previous = null; // the run before the last choice, or null
+let startMeters = null; // the meters at the start of the run, or null if not known
 let choiceFailed = false; // a choice got no answer and the run was not read since
 let busy = false; // a request is on its way
 let shownAt = 0;
@@ -29,8 +32,14 @@ function show(screen, { spoken = "", isError = false } = {}) {
 }
 
 function showRun(message) {
-  const screen = run.status === "finished" ? screens.end : screens.warRoom;
-  show(screen(run, previous, message), {
+  if (run.status === "finished") {
+    show(screens.debrief(run, startMeters, message), {
+      spoken: screens.spokenResult(run),
+      isError: Boolean(message),
+    });
+    return;
+  }
+  show(screens.warRoom(run, previous, message), {
     spoken: message === "unreachable" ? "" : screens.spokenState(run, previous),
     isError: Boolean(message),
   });
@@ -42,6 +51,7 @@ function accept(next, message) {
     const oneAhead = run && next.path.length === run.path.length + 1;
     previous = oneAhead && next.path.startsWith(run.path) ? run : null;
   }
+  if (!next.path) startMeters = next.meters;
   run = next;
   choiceFailed = false;
   save();
@@ -62,12 +72,13 @@ function showFailure() {
 
 function save() {
   try {
-    sessionStorage.setItem(SAVED, JSON.stringify({ run, previous }));
+    const saved = { run, previous, start: startMeters };
+    sessionStorage.setItem(SAVED, JSON.stringify(saved));
   } catch {}
 }
 
 function forget() {
-  run = previous = null;
+  run = previous = startMeters = null;
   choiceFailed = false;
   try {
     sessionStorage.removeItem(SAVED);
@@ -78,7 +89,7 @@ function restore() {
   try {
     const saved = JSON.parse(sessionStorage.getItem(SAVED));
     if (saved.run.id && saved.run.story.id && typeof saved.run.path === "string") {
-      ({ run, previous } = saved);
+      ({ run, previous, start: startMeters = null } = saved);
       return;
     }
   } catch {}
@@ -107,9 +118,21 @@ async function loadRun(message) {
   }
 }
 
+async function playSteps(loading) {
+  for (let done = 0; done < loading.steps; done++) {
+    loading.progress(done);
+    await wait(STEP_MS);
+  }
+}
+
+/** The last step runs until the reply is here. A failed request ends the wait at once. */
 async function start(storyId) {
+  const loading = screens.loading();
+  show(loading, { spoken: "Loading incident." });
   try {
-    const next = await api.startRun(storyId);
+    const [next] = await Promise.all([api.startRun(storyId), playSteps(loading)]);
+    loading.progress(loading.steps);
+    await wait(LOADED_MS);
     forget();
     accept(next);
   } catch (error) {

@@ -9,6 +9,12 @@ const METERS = {
 };
 const LEVEL_COLOR = { CRIT: "r", ALERT: "a", WARN: "a" };
 const RANK_COLOR = { S: "g", A: "g", B: "a", C: "r" };
+const LOADING_STEPS = [
+  "opening incident file",
+  "connecting to log feed",
+  "reading service meters",
+  "preparing situation report",
+];
 
 /** An element with a class and children. Strings become plain text, never HTML. */
 function el(tag, className, ...children) {
@@ -40,13 +46,20 @@ function focusTarget(node) {
   return node;
 }
 
-function topBar(mode, ...right) {
+/** Decoration that screen readers skip. */
+function decoration(tag, text) {
+  const node = el(tag, "", text);
+  node.setAttribute("aria-hidden", "true");
+  return node;
+}
+
+function topBar(mode, right, name = "INCIDENT COMMAND // WAR ROOM") {
   const badge = el("span", "badge", mode === "live" ? "LIVE AI" : "OFFLINE");
   return el(
     "header",
     "bar",
-    el("h1", "", "INCIDENT COMMAND // WAR ROOM"),
-    el("span", "", badge, ...right),
+    el("h1", "", name),
+    el("span", "", badge, right),
   );
 }
 
@@ -62,6 +75,15 @@ function movement(name, run, previous) {
   return { change, better: goodness(name, change) > goodness(name, 0) };
 }
 
+function changeMark(change, better) {
+  return el(
+    "b",
+    better ? "g" : "r",
+    `${change > 0 ? "+" : "−"}${Math.abs(change)}`,
+    el("span", "sr", better ? " better" : " worse"),
+  );
+}
+
 function meter(name, run, previous) {
   const value = run.meters[name];
   const moved = movement(name, run, previous);
@@ -70,17 +92,7 @@ function meter(name, run, previous) {
     "",
     el("span", "", name === "exposure" ? "lower is better" : "higher is better"),
   );
-  if (moved) {
-    const sign = moved.change > 0 ? "+" : "−";
-    note.append(
-      el(
-        "b",
-        moved.better ? "g" : "r",
-        `${sign}${Math.abs(moved.change)}`,
-        el("span", "sr", moved.better ? " better" : " worse"),
-      ),
-    );
-  }
+  if (moved) note.append(changeMark(moved.change, moved.better));
   const fill = el("i", color(goodness(name, value)));
   fill.style.width = `${previous ? previous.meters[name] : value}%`;
   fill.dataset.width = `${value}%`; // show() moves the bar there
@@ -185,6 +197,44 @@ export function picker(stories) {
   };
 }
 
+/** Shown while a run starts. progress(n) marks the first n of its `steps` as done. */
+export function loading() {
+  const marks = LOADING_STEPS.map(() => el("b", ""));
+  const fill = el("i", "g");
+  const percent = el("p", "pc");
+  const step = (text, i) =>
+    el("li", "", el("span", "", `> ${text}`), decoration("i", ".".repeat(80)), marks[i]);
+  return {
+    title: "Loading incident",
+    content: [
+      topBar("offline", "STANDBY"),
+      el(
+        "div",
+        "load",
+        focusTarget(el("h2", "", decoration("span", "▲ "), "INCOMING ALERT")),
+        el("ul", "term", ...LOADING_STEPS.map(step)),
+        el("div", "track", fill),
+        percent,
+        el(
+          "p",
+          "",
+          "Tip: every option is a trade-off. There is no perfect answer, only a better one.",
+        ),
+      ),
+    ],
+    steps: LOADING_STEPS.length,
+    progress(done) {
+      marks.forEach((mark, i) => {
+        mark.textContent = i < done ? "OK" : i === done ? "RUNNING" : "";
+        mark.className = i < done ? "g" : "a";
+      });
+      const share = `${Math.round((done / LOADING_STEPS.length) * 100)}%`;
+      fill.style.width = share;
+      percent.textContent = `LOADING INCIDENT · ${share}`;
+    },
+  };
+}
+
 function logLine(line) {
   const parts = line.match(/^(\[[^\]]*\]) ([A-Z]+) (\S+: .*)$/);
   if (!parts) return el("li", "", line);
@@ -236,23 +286,75 @@ export function warRoom(run, previous, message) {
   };
 }
 
-/** The end of a run, until #13 builds the debrief. */
-export function end(run, previous, message) {
-  const { score, rank } = run.result;
+// The debrief. results() and lessons() take plain data, so other screens can use them.
+
+const chip = (turn, option) => el("span", "chip", `T${turn}: ${option}`);
+
+/** The four final results, higher is better. `start` is the starting meters, or null. */
+function results(meters, start) {
+  const result = (name) => {
+    const value = goodness(name, meters[name]);
+    const change = start ? value - goodness(name, start[name]) : 0;
+    const fill = el("i", color(value));
+    fill.style.width = `${value}%`;
+    return el(
+      "li",
+      "",
+      el("span", "", name === "exposure" ? "LOW EXPOSURE" : name.toUpperCase()),
+      el("div", "track", fill),
+      el("strong", "", `${value}`), // as text: el() skips the number 0
+      change ? el("span", "", changeMark(change, change > 0)) : null,
+    );
+  };
+  return el("ul", "fin", ...Object.keys(METERS).map(result));
+}
+
+function lessons(list) {
+  const entry = ({ turn, title, option, text, lesson }) =>
+    el(
+      "li",
+      "",
+      chip(turn, option),
+      el("div", "", el("p", "dim", title), el("h3", "", text), el("p", "", lesson)),
+    );
+  return el(
+    "section",
+    "less",
+    el("p", "label g", "LESSONS FROM YOUR CHOICES"),
+    el("ol", "", ...list.map(entry)),
+  );
+}
+
+/** `start` is the starting meters, or null if this tab does not know them. */
+export function debrief(run, start, message) {
+  const { score, rank, debrief } = run.result;
+  const rankBox = el("div", `rank ${RANK_COLOR[rank]}`, rank);
+  rankBox.setAttribute("role", "img");
+  rankBox.setAttribute("aria-label", `Rank ${rank}`);
   return {
-    title: "Incident closed",
+    title: "Post-incident debrief",
     content: [
-      topBar(run.mode, "INCIDENT CLOSED"),
+      topBar(run.mode, "INCIDENT CLOSED", "POST-INCIDENT DEBRIEF"),
       runMessage(message, run),
-      meters(run, previous),
-      chosenLine(run, previous),
       el(
         "div",
         "head",
-        focusTarget(
-          el("h2", RANK_COLOR[rank], `Final score ${score} / 100 · Rank ${rank}`),
+        rankBox,
+        el(
+          "div",
+          "",
+          focusTarget(el("h2", RANK_COLOR[rank], `FINAL SCORE ${score} / 100`)),
+          el(
+            "p",
+            "dim",
+            "The average of the four results below. S from 90, A from 75, B from 60.",
+            start ? " The + and − show the change since the start." : "",
+          ),
         ),
       ),
+      results(run.meters, start),
+      lessons(debrief.lessons),
+      el("p", "path", "YOUR PATH ", ...[...run.path].map((option, i) => chip(i + 1, option))),
       el(
         "div",
         "acts",
@@ -262,6 +364,10 @@ export function end(run, previous, message) {
     ],
   };
 }
+
+/** What the status line reads out: the rank box comes before the focused heading. */
+export const spokenResult = ({ result }) =>
+  `Incident closed. Score ${result.score}, rank ${result.rank}.`;
 
 export function lost(run) {
   return {
