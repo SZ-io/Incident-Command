@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Incident-Command is a 3-turn incident-response game (HIT course project): FastAPI and Postgres, with login and a leaderboard.
-Status: `GET /health`, the database (`app/db`), the turn validator, run rules and scoring (`app/game`), the offline stories (`app/stories`: the loader and one story), the game API (`app/api`) and the browser UI (`app/web`: story picker, war room and a small end screen) work; the other packages below are empty. CI runs tests, lint, a secret scan and spec validation. An offline run is playable in the browser, but there is no debrief screen or login, and no route uses the database yet. Runs in progress live in memory, so run one server process (`docs/adr/0007-runs-in-memory.md`).
+Status: `GET /health`, the database (`app/db`), the turn validator, run rules and scoring (`app/game`), the offline stories (`app/stories`: the loader and one story), the game API (`app/api`) and the browser UI (`app/web`: story picker, loading screen, war room and debrief) work; the other packages below are empty. CI runs tests, lint, a secret scan and spec validation. An offline run is playable in the browser, but there is no login, and no route uses the database yet. Runs in progress live in memory, so run one server process (`docs/adr/0007-runs-in-memory.md`).
 
 ## Design constraints
 
