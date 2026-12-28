@@ -5,7 +5,7 @@ Milestones and issues from GitHub, as of 2026-12-28. GitHub is the source; every
 | Milestone | Goal | Status |
 |---|---|---|
 | M0 Setup | Repo, specs, database and CI are ready for game code. | Done, 4 of 4 issues closed |
-| M1 Offline game | A complete offline game in the browser, without AI. Login and saving come in M2. | In progress, 7 of 11 issues closed |
+| M1 Offline game | A complete offline game in the browser, without AI. Login and saving come in M2. | In progress, 6 of 10 issues closed |
 | M2 Accounts and data | Login, saved runs, My runs and the leaderboard, then review 1. | Not started, 0 of 5 issues closed |
 | M3 Live AI | AI-written turns and debrief with retry, prefetch, limits and key safety, then review 2. | Not started, 0 of 9 issues closed |
 | M4 Finish | Remaining fixes, deployment, docs and demo. | Not started, 0 of 5 issues closed |
@@ -33,7 +33,6 @@ Milestones and issues from GitHub, as of 2026-12-28. GitHub is the source; every
 | [#14](https://github.com/SZ-io/Incident-Command/issues/14) | Complete architecture, how-it-works and ADRs for M1 | Open |
 | [#15](https://github.com/SZ-io/Incident-Command/issues/15) | M1 verification | Open |
 | [#39](https://github.com/SZ-io/Incident-Command/issues/39) | Roadmap and docs skeleton | Done |
-| [#45](https://github.com/SZ-io/Incident-Command/issues/45) | Agent log | Done |
 
 ## M2 Accounts and data
 
