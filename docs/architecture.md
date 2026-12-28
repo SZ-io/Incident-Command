@@ -28,7 +28,7 @@ The browser UI is plain JavaScript without a build step ([ADR 0008](adr/0008-bro
 
 - `api.js` is the only script that sends requests.
 - `screens.js` builds each screen from the API's answer, as plain text.
-- `app.js` handles clicks, keys and moves between screens. It keeps the current run and the one before the last choice in `sessionStorage`, to show the meter movement and to survive a refresh.
+- `app.js` handles clicks, keys and moves between screens. It keeps three things in `sessionStorage`, so they survive a refresh: the current run, the run before the last choice (for the meter movement) and the starting meters (for the total changes in the debrief).
 
 [mockup/screens.html](mockup/screens.html) is the approved design: open it in a browser to see the look and texts. It is a reference, not part of the app.
 

@@ -170,7 +170,8 @@ Start the server and open `http://127.0.0.1:8000/`. Pick a story, then make thre
 - After each choice, every meter shows how much it moved: green is better, red is worse. For exposure, lower is better.
 - A bar is green at 75 or more, amber from 40 to 74 and red below 40. For exposure, the color uses 100 minus the meter.
 - Clicks and keys are ignored for half a second after a new screen appears, so a double click counts once.
-- The end screen shows the meters, the score and the rank. The debrief screen is not built yet (#13).
+- Before turn 1 of every new run, a loading screen is shown for about two seconds. If the server is slow, it waits at 75% until the reply arrives.
+- After the third choice, the debrief is shown.
 
 ### Example
 
@@ -185,9 +186,24 @@ In `cicd-token-leak`, a player picks A in turn 1:
 
 The screen also shows "You chose A: Isolate runner 07 but keep it switched on for evidence" and turn 2.
 
+### Debrief
+
+The debrief shows the rank, the score, four results, the lesson of each choice, and the path. All four results are "higher is better", so exposure is shown as "Low exposure": 100 minus the meter. The + and − show the total change since the start of the run, not the last choice.
+
+Path A, A, C in `cicd-token-leak` gives score 90, rank S:
+
+| Result | Start | Final | Shown | Change | Bar |
+|---|---|---|---|---|---|
+| Uptime | 95 | 95 | 95 | none | green |
+| Low exposure | 10 (meter) | 0 (meter) | 100 | +10 | green |
+| Evidence | 50 | 95 | 95 | +45 | green |
+| Speed | 50 | 70 | 70 | +20 | amber |
+
+The page remembers the starting meters from the first reply of the run. If a tab does not know them, the debrief leaves out the changes.
+
 ### Refresh and messages
 
-A refresh in the same browser tab brings back the same run, with the last meter movement.
+A refresh in the same browser tab brings back the same run: a turn with the last meter movement, or the debrief with the total changes. A refresh during loading returns to the screen before it.
 
 | Message | Meaning |
 |---|---|

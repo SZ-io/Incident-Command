@@ -5,8 +5,8 @@ Milestones and issues from GitHub, as of 2026-12-28. GitHub is the source; every
 | Milestone | Goal | Status |
 |---|---|---|
 | M0 Setup | Repo, specs, database and CI are ready for game code. | Done, 4 of 4 issues closed |
-| M1 Offline game | A complete offline game in the browser, without AI. Login and saving come in M2. | In progress, 7 of 10 issues closed |
-| M2 Accounts and data | Login, saved runs, My runs and the leaderboard, then review 1. | Not started, 0 of 5 issues closed |
+| M1 Offline game | A complete offline game in the browser, without AI. Login and saving come in M2. | In progress, 8 of 10 issues closed |
+| M2 Accounts and data | Login, saved runs, My runs, the leaderboard, achievements and a store, then review 1. | Not started, 0 of 7 issues closed |
 | M3 Live AI | AI-written turns and debrief with retry, prefetch, limits and key safety, then review 2. | Not started, 0 of 9 issues closed |
 | M4 Finish | Remaining fixes, deployment, docs and demo. | Not started, 0 of 5 issues closed |
 
@@ -29,7 +29,7 @@ Milestones and issues from GitHub, as of 2026-12-28. GitHub is the source; every
 | [#10](https://github.com/SZ-io/Incident-Command/issues/10) | Offline story 1 | Done |
 | [#11](https://github.com/SZ-io/Incident-Command/issues/11) | Game API | Done |
 | [#12](https://github.com/SZ-io/Incident-Command/issues/12) | War room UI | Done |
-| [#13](https://github.com/SZ-io/Incident-Command/issues/13) | Loading and debrief UI | Open |
+| [#13](https://github.com/SZ-io/Incident-Command/issues/13) | Loading and debrief UI | Done |
 | [#14](https://github.com/SZ-io/Incident-Command/issues/14) | Complete architecture, how-it-works and ADRs for M1 | Open |
 | [#15](https://github.com/SZ-io/Incident-Command/issues/15) | M1 verification | Open |
 | [#39](https://github.com/SZ-io/Incident-Command/issues/39) | Roadmap and docs skeleton | Done |
@@ -42,6 +42,8 @@ Milestones and issues from GitHub, as of 2026-12-28. GitHub is the source; every
 | [#17](https://github.com/SZ-io/Incident-Command/issues/17) | Save runs and My runs | Open |
 | [#18](https://github.com/SZ-io/Incident-Command/issues/18) | Leaderboard | Open |
 | [#19](https://github.com/SZ-io/Incident-Command/issues/19) | Login UI | Open |
+| [#48](https://github.com/SZ-io/Incident-Command/issues/48) | Achievements and profile | Open |
+| [#49](https://github.com/SZ-io/Incident-Command/issues/49) | Store | Open |
 | [#20](https://github.com/SZ-io/Incident-Command/issues/20) | Review 1 and M2 verification | Open |
 
 ## M3 Live AI

@@ -22,6 +22,8 @@ Incident response means making quick decisions with no perfect answer: stopping 
 ## Scope
 
 - Registration, login, saved runs, "My runs" and a top-20 leaderboard of all finished runs, for logged-in users
+- Achievements: medals that code awards from saved runs, a profile page, and one medal shown next to the username on the leaderboard
+- A store with fictional emblems and medals, bought with points from finished runs; no real money
 - Live AI runs with next-turn prefetch, one automatic retry, a retry button (at most 3 presses per turn, and 3 for the debrief) and an AI debrief
 - Offline mode, always available, with 2-3 stored stories, written with Claude Code at build time and checked by the validator
 - Four meters, score and rank, computed by code
