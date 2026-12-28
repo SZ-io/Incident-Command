@@ -18,3 +18,7 @@ uv run ruff check .                    # lint
 ```
 
 The database is set by `DATABASE_URL` in `.env` (Postgres, for example Neon). If it is empty, a local SQLite file is used.
+
+## Docs
+
+- [Agent log](docs/agent-log.md): how this project is built with Claude Code
