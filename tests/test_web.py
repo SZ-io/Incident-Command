@@ -64,12 +64,19 @@ def test_page_and_its_headers(client):
 def test_page_has_nothing_inline():
     page = (STATIC / "index.html").read_text(encoding="utf-8")
     assert not re.search(r"<style|\sstyle=|\son\w+=", page)
-    assert "<script" not in page
+    assert re.findall(r"<script[^>]*>[^<]*", page) == [
+        '<script type="module" src="/static/app.js">'
+    ]
 
 
 def test_linked_files_load_with_the_right_type(client):
     urls = {url for path in SOURCES for url in links(path)}
-    assert "/static/style.css" in urls
+    assert {url.rsplit("/", 1)[1] for url in urls} >= {
+        "style.css",
+        "app.js",
+        "api.js",
+        "screens.js",
+    }
     assert sum(url.endswith(".woff2") for url in urls) == 5
     for url in urls:
         response = client.get(url)
