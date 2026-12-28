@@ -6,12 +6,13 @@ What exists now. Planned work is in [roadmap.md](roadmap.md); exact behaviour is
 
 | Path | Contents now |
 |---|---|
-| `app/main.py` | The FastAPI app: loads the stories and creates the run store at startup, adds the routes of `app/api`, and has `GET /health` |
+| `app/main.py` | The FastAPI app: loads the stories and creates the run store at startup, adds the routes of `app/api` and `app/web`, serves the static files at `/static`, and has `GET /health` |
 | `app/api` | The four game routes (`routes.py`), what they accept and return (`schemas.py`) and the runs in memory (`store.py`) |
 | `app/game` | The turn format (`turn.py`), the turn validator (`validator.py`), the meters, score and rank (`scoring.py`) and the rules of one run (`run.py`) |
 | `app/db` | Engine and session (`engine.py`), tables (`models.py`) and Alembic migrations |
 | `app/stories` | The offline story loader (`loader.py`), which checks every turn with the validator from `app/game`, and one story, `cicd-token-leak.json` |
-| `app/auth`, `app/llm`, `app/prompts`, `app/web` | Empty |
+| `app/web` | The browser UI: `GET /` with its security headers (`routes.py`), and the page, styles, scripts and fonts (`static/`) |
+| `app/auth`, `app/llm`, `app/prompts` | Empty |
 
 ## How the parts connect
 
@@ -22,6 +23,14 @@ For each choice:
 1. The route in `app/api` passes the choice to the run store.
 2. The store locks, finds the run and lets `app/game` check the choice and compute the new meters. The route's code adds the next turn from the story. Only then is the new run stored.
 3. `schemas.py` builds the response. It leaves out the meter changes, and the lessons until the debrief.
+
+The browser UI is plain JavaScript without a build step ([ADR 0008](adr/0008-browser-ui-without-a-build-step.md)). It uses the same four API routes as any other client:
+
+- `api.js` is the only script that sends requests.
+- `screens.js` builds each screen from the API's answer, as plain text.
+- `app.js` handles clicks, keys and moves between screens. It keeps the current run and the one before the last choice in `sessionStorage`, to show the meter movement and to survive a refresh.
+
+[mockup/screens.html](mockup/screens.html) is the approved design: open it in a browser to see the look and texts. It is a reference, not part of the app.
 
 Runs live in the memory of one server process, not in the database ([ADR 0007](adr/0007-runs-in-memory.md)). No route uses the database yet, and there is no login.
 

@@ -1,0 +1,144 @@
+"""The game page and its static files (game spec). The behavior is checked by hand."""
+
+import re
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import app
+from app.web import STATIC
+
+CSP = (
+    "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; "
+    "connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; "
+    "frame-ancestors 'none'; require-trusted-types-for 'script'"
+)
+CONTENT_TYPES = {
+    ".css": "text/css",
+    ".js": "text/javascript",
+    ".svg": "image/svg+xml",
+    ".woff2": "font/woff2",
+}
+LINKS = {
+    ".html": r'(?:href|src)="([^"]+)"',
+    ".css": r'url\("?([^")]+)"?\)|@import\s+"([^"]+)"',
+    ".js": r'(?:from|import)\s*\(?\s*"([^"]+)"',
+}
+OUTSIDE_URL = re.compile(r"\w+://|[\"'(=]\s*//\w")
+WRITES_HTML = re.compile(
+    r"innerHTML|outerHTML|insertAdjacentHTML|document\s*\.\s*write|DOMParser"
+    r"|createContextualFragment|setHTMLUnsafe|\beval\b|new\s+Function"
+)
+SOURCES = sorted(p for p in STATIC.rglob("*") if p.suffix in LINKS)
+SCRIPTS = [p for p in SOURCES if p.suffix == ".js"]
+
+
+@pytest.fixture
+def client() -> Iterator[TestClient]:
+    with TestClient(app) as client:
+        yield client
+
+
+def links(path: Path) -> list[str]:
+    """The files that a page, stylesheet or script loads, as server paths."""
+    found = re.findall(LINKS[path.suffix], path.read_text(encoding="utf-8"))
+    names = ["".join(match) for match in found]
+    folder = f"/static/{path.relative_to(STATIC).parent.as_posix()}/"
+    return [
+        name if name.startswith("/") else folder.replace("/./", "/") + name
+        for name in names
+    ]
+
+
+def test_page_and_its_headers(client):
+    response = client.get("/")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert response.headers["content-security-policy"] == CSP
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.text == (STATIC / "index.html").read_text(encoding="utf-8")
+
+
+def test_page_has_nothing_inline():
+    page = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert not re.search(r"<style|\sstyle=|\son\w+=", page)
+    assert re.findall(r"<script[^>]*>[^<]*", page) == [
+        '<script type="module" src="/static/app.js">'
+    ]
+
+
+def test_linked_files_load_with_the_right_type(client):
+    urls = {url for path in SOURCES for url in links(path)}
+    assert {url.rsplit("/", 1)[1] for url in urls} >= {
+        "style.css",
+        "app.js",
+        "api.js",
+        "screens.js",
+    }
+    assert sum(url.endswith(".woff2") for url in urls) == 5
+    for url in urls:
+        response = client.get(url)
+        assert response.status_code == 200, url
+        expected = CONTENT_TYPES[Path(url).suffix]
+        assert response.headers["content-type"].split(";")[0] == expected, url
+
+
+def test_every_font_is_linked_and_is_woff2():
+    fonts = {f"/static/fonts/{p.name}" for p in STATIC.glob("fonts/*.woff2")}
+    assert fonts == set(links(STATIC / "style.css"))
+    for path in STATIC.glob("fonts/*.woff2"):
+        assert path.read_bytes()[:4] == b"wOF2"
+    assert (STATIC / "fonts/LICENSE.txt").exists()
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["/static/routes.py", "/static/../routes.py", "/static/%2e%2e/routes.py"],
+)
+def test_python_files_are_not_served(client, url):
+    assert client.get(url).status_code == 404
+    assert not list(STATIC.rglob("*.py"))
+
+
+@pytest.mark.parametrize("path", SOURCES, ids=lambda p: p.name)
+def test_no_outside_url(path):
+    assert not OUTSIDE_URL.search(path.read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize(
+    "bad", ['href="https://a.example/x"', 'src="//a.example/x"', "url(//a.example/x)"]
+)
+def test_outside_url_is_caught(bad):
+    assert OUTSIDE_URL.search(bad)
+
+
+@pytest.mark.parametrize("path", SCRIPTS, ids=lambda p: p.name)
+def test_scripts_never_write_html(path):
+    assert not WRITES_HTML.search(path.read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "win.innerHTML = text",
+        "win.outerHTML = text",
+        'win.insertAdjacentHTML("beforeend", text)',
+        "document.write(text)",
+        "new DOMParser()",
+        "range.createContextualFragment(text)",
+        "win.setHTMLUnsafe(text)",
+        "eval(text)",
+        "new Function(text)",
+    ],
+)
+def test_html_writing_is_caught(bad):
+    assert WRITES_HTML.search(bad)
+
+
+@pytest.mark.parametrize("url", ["/health", "/api/stories", "/docs"])
+def test_other_routes_still_answer(client, url):
+    response = client.get(url)
+    assert response.status_code == 200
+    assert "content-security-policy" not in response.headers

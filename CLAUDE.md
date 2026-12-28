@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Incident-Command is a 3-turn incident-response game (HIT course project): FastAPI and Postgres, with login and a leaderboard.
-Status: `GET /health`, the database (`app/db`), the turn validator, run rules and scoring (`app/game`), the offline stories (`app/stories`: the loader and one story) and the game API (`app/api`) work; the other packages below are empty. CI runs tests, lint, a secret scan and spec validation. An offline run is playable through the API, but there is no UI or login, and no route uses the database yet. Runs in progress live in memory, so run one server process (`docs/adr/0007-runs-in-memory.md`).
+Status: `GET /health`, the database (`app/db`), the turn validator, run rules and scoring (`app/game`), the offline stories (`app/stories`: the loader and one story), the game API (`app/api`) and the browser UI (`app/web`: story picker, war room and a small end screen) work; the other packages below are empty. CI runs tests, lint, a secret scan and spec validation. An offline run is playable in the browser, but there is no debrief screen or login, and no route uses the database yet. Runs in progress live in memory, so run one server process (`docs/adr/0007-runs-in-memory.md`).
 
 ## Design constraints
 
@@ -55,7 +55,6 @@ Import rules (the first four are enforced by `tests/test_architecture.py`):
 - Never commit or push unless the user runs `/ship` or asks. Normal merge, 2-4 logical commits per PR.
 - One issue = one OpenSpec change = one branch = one fresh session.
 - Every PR updates the docs it affects, including the status in `docs/roadmap.md`.
-- Every PR adds its entry to `docs/agent-log.md`.
 - Same error twice: stop and rewrite the spec.
 - Only 2 big reviews (after M2 and M3), one fix pass each. Warn the user before big builds and reviews.
 - Mock OpenRouter in tests. Use `@path` instead of searching. Reply in one language per message.

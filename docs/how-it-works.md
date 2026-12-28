@@ -1,6 +1,6 @@
 # How it works
 
-This page covers the four game parts that exist so far: the turn validator, the scoring, the offline stories and the game API. There is no game screen yet, but a full offline run can be played through the API.
+This page covers the five game parts that exist so far: the turn validator, the scoring, the offline stories, the game API and the browser screens. A full offline run can be played in the browser.
 
 ## Turn validator
 
@@ -162,6 +162,39 @@ Runs are kept in the server's memory, not in the database. A restart loses them,
 
 The stories are loaded once, when the app starts. If any story is bad, the app does not start.
 
+## Browser screens
+
+Start the server and open `http://127.0.0.1:8000/`. Pick a story, then make three choices with a click or the A, B and C keys. The keys also work with a Hebrew keyboard layout.
+
+- **A choice is final.** There is no confirm step.
+- After each choice, every meter shows how much it moved: green is better, red is worse. For exposure, lower is better.
+- A bar is green at 75 or more, amber from 40 to 74 and red below 40. For exposure, the color uses 100 minus the meter.
+- Clicks and keys are ignored for half a second after a new screen appears, so a double click counts once.
+- The end screen shows the meters, the score and the rank. The debrief screen is not built yet (#13).
+
+### Example
+
+In `cicd-token-leak`, a player picks A in turn 1:
+
+| Meter | Before | After | Shown | Bar |
+|---|---|---|---|---|
+| Uptime | 95 | 90 | −5 red | green |
+| Exposure | 10 | 20 | +10 red | green |
+| Evidence | 50 | 70 | +20 green | amber |
+| Speed | 50 | 60 | +10 green | amber |
+
+The screen also shows "You chose A: Isolate runner 07 but keep it switched on for evidence" and turn 2.
+
+### Refresh and messages
+
+A refresh in the same browser tab brings back the same run, with the last meter movement.
+
+| Message | Meaning |
+|---|---|
+| "That choice was already counted." | The run moved on, for example in another tab. The screen shows the run as it is now |
+| "This run is no longer available" | The server no longer has the run, usually after a restart. The player can start again or choose a story |
+| "Can't reach the server." | A request failed or got no answer within 15 seconds. "Try again" loads the run or the story list, and never sends a choice twice |
+
 ## Where it is
 
 | Part | Code | Tests | Exact rules |
@@ -171,5 +204,6 @@ The stories are loaded once, when the app starts. If any story is bad, the app d
 | Rules of a run | `app/game/run.py` | `tests/test_run.py` | `openspec/specs/game/spec.md` |
 | Offline stories | `app/stories/loader.py`, `app/stories/cicd-token-leak.json` | `tests/test_stories.py` | `openspec/specs/validation/spec.md` |
 | Game API | `app/api/routes.py`, `app/api/schemas.py`, `app/api/store.py` | `tests/test_api.py` | `openspec/specs/game/spec.md` |
+| Browser screens | `app/web/routes.py`, `app/web/static` | `tests/test_web.py` (page and files only) | `openspec/specs/game/spec.md` |
 
 The story loader uses the turn validator, and the API uses the stories, the run rules and the scoring. The validator, run rules and scoring are meant for both AI turns and offline stories.
