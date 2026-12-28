@@ -43,7 +43,7 @@ Incident response means making quick decisions with no perfect answer: stopping 
 
 ## Course requirements
 
-None of these is complete yet. The database tables and the API for offline runs exist, but login, saved runs and the leaderboard do not. "Where it is met" names the spec and the package.
+None of these is complete yet. The database tables exist, and an offline run can be played through the API and in the browser, but login, saved runs and the leaderboard do not exist yet. "Where it is met" names the spec and the package.
 
 | Requirement | Where it is met | Proven by |
 |---|---|---|
