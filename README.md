@@ -12,7 +12,7 @@ Requires [uv](https://docs.astral.sh/uv/).
 uv sync                                # create .venv and install dependencies
 uv run pre-commit install              # enable secret scanning and ruff on commit
 uv run alembic upgrade head            # create or update the database tables
-uv run uvicorn app.main:app --reload   # run: http://127.0.0.1:8000/health
+uv run uvicorn app.main:app --reload   # run: http://127.0.0.1:8000/
 uv run pytest                          # test
 uv run ruff check .                    # lint
 ```
