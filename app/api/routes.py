@@ -1,7 +1,8 @@
 """The game routes. The rules are in app/game, the runs being played are in store.py,
 and the finished ones are in the database (saved.py).
 
-Every run route needs a logged-in user, and reaches only that user's runs.
+Every run route needs a logged-in user, and reaches only that user's runs. The one
+exception is the leaderboard, which shows the best run of each player.
 """
 
 from typing import Annotated
@@ -14,9 +15,10 @@ from app.game import ChoiceRejected, Run
 from app.stories import Story
 
 from .accounts import NOT_LOGGED_IN, CurrentUser, DbSession
-from .saved import save_finished, saved_summary, saved_view
+from .saved import leaderboard_entry, save_finished, saved_summary, saved_view
 from .schemas import (
     ChoiceRequest,
+    LeaderboardEntry,
     RunView,
     SavedRunSummary,
     StartRequest,
@@ -71,6 +73,17 @@ def list_runs(
     return [
         saved_summary(record, stories.get(record.story_id))
         for record in db.list_runs(session, user.id)
+    ]
+
+
+@router.get("/leaderboard", responses=NOT_LOGGED_IN)
+def leaderboard(
+    user: CurrentUser, stories: Stories, session: DbSession
+) -> list[LeaderboardEntry]:
+    """The best run of each player, best first, at most 20 players."""
+    return [
+        leaderboard_entry(row, stories.get(row.story_id), user.id)
+        for row in db.leaderboard(session)
     ]
 
 

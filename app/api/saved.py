@@ -8,6 +8,7 @@ from app.game import ChoiceRejected, Meters, Run, rank, score
 from app.stories import Story
 
 from .schemas import (
+    LeaderboardEntry,
     Result,
     RunView,
     SavedRunSummary,
@@ -37,7 +38,7 @@ def save_finished(session: Session, run: Run) -> str:
     return save_run(session, record)
 
 
-# In both views, the story is None if it was removed or the run was live.
+# In every view, the story is None if it was removed or the run was live.
 
 
 def saved_summary(record: SavedRun, story: Story | None) -> SavedRunSummary:
@@ -71,7 +72,20 @@ def saved_view(record: SavedRun, story: Story | None) -> RunView:
     )
 
 
-def story_name(record: SavedRun, story: Story | None) -> StoryName:
+def leaderboard_entry(row, story: Story | None, user_id: int) -> LeaderboardEntry:
+    """Built field by field, so nothing else about another user's run is sent."""
+    return LeaderboardEntry(
+        username=row.username,
+        score=row.score,
+        rank=row.rank,
+        mode=row.mode,
+        story=story_name(row, story),
+        you=row.user_id == user_id,
+    )
+
+
+def story_name(record, story: Story | None) -> StoryName:
+    """`record` is a saved run or a row of the leaderboard."""
     return StoryName(id=record.story_id, title=story.title if story else None)
 
 

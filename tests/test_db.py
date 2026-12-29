@@ -310,6 +310,86 @@ def test_runs_are_found_only_for_their_user(session):
     assert db.list_runs(session, omer) == []
 
 
+# The leaderboard
+
+NOON = datetime(2026, 1, 2, 12, 0, tzinfo=UTC)
+
+
+def finish(session, user_id: int, score: int, minutes: int = 0, **changes) -> None:
+    """Save a run that finished this many minutes after noon."""
+    finished_at = NOON + timedelta(minutes=minutes)
+    changes = {"finished_at": finished_at, "score": score, **changes}
+    db.save_run(session, make_run(user_id=user_id, **changes))
+
+
+def listed(session) -> list[tuple[str, int]]:
+    return [(row.username, row.score) for row in db.leaderboard(session)]
+
+
+def test_leaderboard_has_the_best_run_of_each_player(session):
+    dana, omer = add_user(session, "Dana").id, add_user(session, "Omer").id
+    finish(session, dana, 60, 0, rank="B")
+    finish(session, dana, 90, 1, rank="S", mode="live", story_id=None)
+    finish(session, dana, 75, 2, rank="A")
+    finish(session, omer, 83, 3, rank="A")
+    assert [tuple(row) for row in db.leaderboard(session)] == [
+        (dana, "Dana", 90, "S", "live", None),
+        (omer, "Omer", 83, "A", "offline", "cicd-token-leak"),
+    ]
+
+
+@pytest.mark.parametrize("minutes", [(0, 10), (10, 0)])
+def test_leaderboard_uses_the_first_of_equal_best_scores_of_a_player(session, minutes):
+    dana, omer = add_user(session, "Dana").id, add_user(session, "Omer").id
+    for minute in minutes:
+        run_id = UUID(int=100 - minute)  # the ID order is not the time order
+        finish(session, dana, 90, minute, id=run_id, story_id=f"minute-{minute}")
+    finish(session, omer, 90, 5)
+    assert listed(session) == [("Dana", 90), ("Omer", 90)]
+    assert db.leaderboard(session)[0].story_id == "minute-0"
+
+
+@pytest.mark.parametrize("omer_first", [False, True])
+def test_leaderboard_puts_the_earlier_of_equal_scores_first(session, omer_first):
+    dana, omer = add_user(session, "Dana").id, add_user(session, "Omer").id
+    runs = [(dana, 5), (omer, 0)]
+    for user_id, minutes in reversed(runs) if omer_first else runs:
+        finish(session, user_id, 90, minutes, id=UUID(int=100 - minutes))
+    assert listed(session) == [("Omer", 90), ("Dana", 90)]
+
+
+@pytest.mark.parametrize("omer_first", [False, True])
+def test_leaderboard_has_a_fixed_order_for_equal_score_and_time(session, omer_first):
+    dana, omer = add_user(session, "Dana").id, add_user(session, "Omer").id
+    runs = [(dana, UUID(int=2)), (omer, UUID(int=1)), (dana, UUID(int=3))]
+    for user_id, run_id in reversed(runs) if omer_first else runs:
+        finish(session, user_id, 90, id=run_id, story_id=f"run-{run_id.int}")
+    rows = db.leaderboard(session)
+    assert [(row.username, row.story_id) for row in rows] == [
+        ("Omer", "run-1"),
+        ("Dana", "run-2"),
+    ]
+
+
+def test_leaderboard_stops_after_20_players(session):
+    for number in range(21):
+        finish(session, add_user(session, f"player_{number}").id, 50 + number)
+    assert listed(session) == [(f"player_{n}", 50 + n) for n in range(20, 0, -1)]
+
+
+def test_many_runs_of_one_player_push_nobody_out(session):
+    dana, omer = add_user(session, "Dana").id, add_user(session, "Omer").id
+    for minute in range(25):
+        finish(session, dana, 90, minute)
+    finish(session, omer, 58, rank="C")
+    assert listed(session) == [("Dana", 90), ("Omer", 58)]
+
+
+def test_leaderboard_without_runs_is_empty(session):
+    add_user(session)
+    assert listed(session) == []
+
+
 # Account queries
 
 

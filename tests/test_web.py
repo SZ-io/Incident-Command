@@ -31,6 +31,8 @@ LINKS = {
     ".js": r'(?:from|import)\s*\(?\s*"([^"]+)"',
 }
 OUTSIDE_URL = re.compile(r"\w+://|[\"'(=]\s*//\w")
+# The one name that looks like an address. createElementNS needs it, and loads nothing.
+SVG_NAMESPACE = '"http://www.w3.org/2000/svg"'
 WRITES_HTML = re.compile(
     r"innerHTML|outerHTML|insertAdjacentHTML|document\s*\.\s*write|DOMParser"
     r"|createContextualFragment|setHTMLUnsafe|\beval\b|new\s+Function"
@@ -111,16 +113,33 @@ def test_python_files_are_not_served(client, url):
     assert not list(STATIC.rglob("*.py"))
 
 
+def has_outside_url(text: str) -> bool:
+    return bool(OUTSIDE_URL.search(text.replace(SVG_NAMESPACE, '""')))
+
+
 @pytest.mark.parametrize("path", SOURCES, ids=lambda p: p.name)
 def test_no_outside_url(path):
-    assert not OUTSIDE_URL.search(path.read_text(encoding="utf-8"))
+    assert not has_outside_url(path.read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize(
-    "bad", ['href="https://a.example/x"', 'src="//a.example/x"', "url(//a.example/x)"]
+    "bad",
+    [
+        'href="https://a.example/x"',
+        'src="//a.example/x"',
+        "url(//a.example/x)",
+        'const XHTML = "http://www.w3.org/1999/xhtml"',
+        'import "http://www.w3.org/2000/svg/x.js"',
+        "url(http://www.w3.org/2000/svg)",
+    ],
 )
 def test_outside_url_is_caught(bad):
-    assert OUTSIDE_URL.search(bad)
+    assert has_outside_url(bad)
+
+
+def test_only_the_svg_namespace_is_allowed():
+    assert not has_outside_url(f"const SVG = {SVG_NAMESPACE};")
+    assert has_outside_url(f'const SVG = {SVG_NAMESPACE}; load("http://a.example")')
 
 
 @pytest.mark.parametrize("path", SCRIPTS, ids=lambda p: p.name)
