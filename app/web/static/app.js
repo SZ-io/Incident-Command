@@ -183,16 +183,16 @@ const loadCurrent = () => (run ? loadRun() : loadPicker());
 // My runs and an opened run. They never touch the run in progress or its saved copy.
 
 /** For a page that is not the game: a failed choice has nothing to do with it. */
-function showPageError(error) {
+function showPageError(error, page) {
   if (error.status === 401) loginEnded();
-  else show(screens.offline(), { isError: true });
+  else show(screens.offline(page), { isError: true });
 }
 
 async function openRuns() {
   try {
     show(screens.myRuns(await api.listRuns()));
   } catch (error) {
-    showPageError(error);
+    showPageError(error, "runs");
   }
 }
 
@@ -203,7 +203,7 @@ async function openSaved(id) {
     show(finished ? screens.savedRun(saved) : screens.unavailable());
   } catch (error) {
     if (error.status === 404 || error.status === 422) show(screens.unavailable());
-    else showPageError(error);
+    else showPageError(error, "runs");
   }
 }
 
@@ -335,7 +335,11 @@ const actions = {
   retry: loadPage,
   runs: () => go(RUNS),
   open: (button) => go(`${RUNS}/${button.dataset.run}`),
-  game: () => go(""),
+  /** A finished run is left behind: it stays in My runs. */
+  game: () => {
+    if (run?.status === "finished") forget();
+    return go("");
+  },
   home: () => {
     forget();
     return loadPicker();

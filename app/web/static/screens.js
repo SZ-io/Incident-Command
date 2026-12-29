@@ -17,6 +17,20 @@ const LOADING_STEPS = [
   "preparing situation report",
 ];
 
+// One line for each page. app.js has an action for each `act`.
+const MENU = [
+  { act: "game", icon: "play", text: "Play" },
+  { act: "runs", icon: "clock", text: "My runs" },
+];
+
+const SVG = "http://www.w3.org/2000/svg"; // a name, not an address: nothing is loaded
+const ICONS = {
+  play: "M6 4l13 8-13 8z",
+  clock: "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 7v5l3 2",
+  exit: "M14 4H5v16h9M10 12h11M17 8l4 4-4 4",
+};
+const BRAND = "M16 2l12 5v9c0 7-5 11-12 14C9 27 4 23 4 16V7zM9 17h4l2-6 3 10 2-4h3";
+
 /** An element with a class and children. Strings become plain text, never HTML. */
 function el(tag, className, ...children) {
   const node = document.createElement(tag);
@@ -47,12 +61,27 @@ function focusTarget(node) {
   return node;
 }
 
-/** Decoration that screen readers skip. */
-function decoration(tag, text) {
-  const node = el(tag, "", text);
+function hidden(node) {
   node.setAttribute("aria-hidden", "true");
   return node;
 }
+
+/** Decoration that screen readers skip. */
+const decoration = (tag, text) => hidden(el(tag, "", text));
+
+/** A drawing of one line, in the color of the text. */
+function drawing(className, size, line) {
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("class", className);
+  svg.setAttribute("viewBox", `0 0 ${size} ${size}`);
+  const path = document.createElementNS(SVG, "path");
+  path.setAttribute("d", line);
+  svg.append(path);
+  return hidden(svg);
+}
+
+const icon = (name) => drawing("i", 24, ICONS[name]);
+const brand = () => drawing("brand", 32, BRAND);
 
 const modeBadge = (mode) =>
   el("span", "badge", mode === "live" ? "LIVE AI" : "OFFLINE");
@@ -68,12 +97,35 @@ function topBar(mode, right, name = "INCIDENT COMMAND // WAR ROOM") {
   );
 }
 
-/** Above every screen of a logged-in player. Links to other pages go before the name. */
-function accountRow(username, disabled) {
-  const logOut = button("link", "logout", {}, "Log out");
-  const runs = button("link", "runs", {}, "My runs");
-  runs.disabled = logOut.disabled = disabled;
-  return el("div", "account", runs, el("span", "", username), logOut);
+/** A button whose words can be hidden. */
+function namedButton(className, act, name, ...children) {
+  const node = button(className, act, {}, ...children);
+  node.ariaLabel = node.title = name;
+  return node;
+}
+
+/** Above every screen of a logged-in player. `page` is the `act` of the open page. */
+function menu(username, page = "game", disabled = false) {
+  const pages = MENU.map((item) => {
+    const words = el("span", "text", item.text);
+    const node = namedButton("tab", item.act, item.text, icon(item.icon), words);
+    if (item.act === page) node.setAttribute("aria-current", "page");
+    return node;
+  });
+  const logOut = namedButton("out", "logout", "Log out", icon("exit"));
+  for (const node of [...pages, logOut]) node.disabled = disabled;
+  const name = el("span", "name", username);
+  name.title = username;
+  const words = el("span", "", "INCIDENT", el("br"), "COMMAND");
+  const bar = el(
+    "nav",
+    "menu",
+    hidden(el("span", "logo", brand(), words)),
+    el("div", "pages", ...pages),
+    el("div", "user", hidden(el("span", "avatar", username[0].toUpperCase())), name, logOut),
+  );
+  bar.ariaLabel = "Main";
+  return bar;
 }
 
 // Meters
@@ -176,7 +228,8 @@ function runMessage(message, run) {
   return null;
 }
 
-// Screens. Each returns the page title and the content.
+// Screens. Each returns the page title and the content, and `page`, the `act` of its
+// menu item. No `page` means the game.
 
 const ACCESS = {
   login: {
@@ -366,7 +419,7 @@ export function loading() {
         ),
       ),
     ],
-    waits: true, // a request is on its way, so the account row is disabled
+    waits: true, // a request is on its way, so the menu is disabled
     steps: LOADING_STEPS.length,
     progress(done) {
       marks.forEach((mark, i) => {
@@ -578,6 +631,7 @@ export function myRuns(runs) {
   );
   return {
     title: "My runs",
+    page: "runs",
     content: [
       topBar(null, "STANDBY", MY_RUNS),
       el(
@@ -599,6 +653,7 @@ export function savedRun(run) {
   const { result } = run;
   return {
     title: "Saved run",
+    page: "runs",
     content: [
       topBar(run.mode, "INCIDENT CLOSED", "POST-INCIDENT DEBRIEF"),
       focusTarget(el("h2", "saved", runTitle(run))),
@@ -615,6 +670,7 @@ export function savedRun(run) {
 export function unavailable() {
   return {
     title: "Run not available",
+    page: "runs",
     content: [
       topBar(null, "STANDBY", MY_RUNS),
       el(
@@ -653,22 +709,26 @@ export function lost(run) {
   };
 }
 
-/** Nothing to show but the message: the story list, a start or a page load failed. */
-export function offline() {
+/**
+ * Nothing to show but the message: the story list, a start or a page load failed.
+ * `page` is the menu item of the page that failed, or nothing for the game.
+ */
+export function offline(page) {
   return {
     title: "Can't reach the server",
+    page,
     content: [topBar("offline", "STANDBY"), unreachable(false)],
   };
 }
 
 /**
- * Put a screen on the page, under the account row if `username` is not null.
+ * Put a screen on the page, under the menu if `username` is not null.
  * A message comes before the heading, so it gets the focus.
  */
 export function show(game, screen, moveFocus, username) {
   const win = el("div", "win", ...screen.content);
   game.replaceChildren(win);
-  if (username) game.prepend(accountRow(username, Boolean(screen.waits)));
+  if (username) game.prepend(menu(username, screen.page, Boolean(screen.waits)));
   document.title = `${screen.title} - Incident Command`;
   for (const fill of win.querySelectorAll("[data-width]")) {
     fill.getBoundingClientRect(); // draw the old width first, so the bar moves

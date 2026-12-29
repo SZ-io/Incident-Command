@@ -1,4 +1,5 @@
-/* The look of docs/mockup/screens.html. */
+/* The look of docs/mockup/screens.html. The menu follows
+   docs/mockup/leaderboard-menu-login.html. */
 
 /* IBM Plex, Latin files, from the releases @ibm/plex-mono@2.5.0 and @ibm/plex-sans@1.3.6
    on github.com/IBM/plex. License: fonts/LICENSE.txt. */
@@ -40,7 +41,23 @@ button{font:inherit;color:inherit}
 .acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}
 .label{font:700 14px/1.4 var(--mono)}
 
-.account{display:flex;flex-wrap:wrap;gap:0 16px;justify-content:flex-end;align-items:center;padding-inline:4px;font:500 15px/1.4 var(--mono);color:var(--dim)}
+/* Menu, above every screen of a logged-in player */
+svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.brand{flex:none;width:32px;height:32px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.menu{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid #1f3a28;border-radius:14px;padding:10px 14px;margin-bottom:14px;font:500 15px/1.2 var(--mono)}
+.logo{flex:none;display:flex;align-items:center;gap:10px;font:700 16px/1.15 var(--mono);color:var(--green)}
+.pages{flex:none;display:flex;gap:4px;margin-left:14px}
+.tab{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-width:44px;min-height:46px;padding:0 13px;border:0;border-radius:9px;background:none;color:var(--dim);font:inherit;cursor:pointer}
+.tab:hover:enabled{background:#13211d;color:var(--green)}
+.tab[aria-current]{background:var(--green);color:#06120b;font-weight:700;box-shadow:0 0 22px #39ff8855}
+.tab[aria-current]:hover:enabled{background:#7dffb0;color:#06120b}
+.user{display:flex;align-items:center;gap:10px;margin-left:auto}
+.avatar{flex:none;width:34px;height:34px;display:grid;place-items:center;border-radius:8px;background:var(--green);color:#06120b;font:700 17px/1 var(--mono)}
+.name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.out{flex:none;display:grid;place-items:center;width:46px;height:46px;border:1px solid var(--line);border-radius:8px;background:none;color:var(--dim);cursor:pointer}
+.out:hover:enabled{border-color:var(--red);color:var(--red)}
+.tab:disabled,.out:disabled{opacity:.45;cursor:default}
+
 .link{min-height:44px;padding:0 4px;border:0;background:none;color:var(--green);font:500 15px/1.4 var(--mono);text-decoration:underline;text-underline-offset:4px;cursor:pointer}
 .link:hover{color:#7dffb0}.link:disabled{opacity:.45;cursor:default}
 
@@ -118,7 +135,7 @@ button{font:inherit;color:inherit}
 .lost{max-width:560px;margin:26px auto;text-align:center}.lost h2{font:700 22px/1.3 var(--mono);color:var(--amber);margin-bottom:10px}.lost .acts{justify-content:center}
 
 @media(max-width:700px){
-.account{gap:0 8px}.account,.link{font-size:14px}
+.link{font-size:14px}
 .runs li{grid-template:"rank points badge" "title title title" "when when when" "open open open"/52px minmax(0,1fr) auto;gap:10px 14px}
 .when{display:grid;justify-items:start}.runs .go{justify-self:start}
 .win{padding:16px 14px 20px}.pick{grid-template-columns:minmax(0,1fr)}
@@ -127,5 +144,9 @@ button{font:inherit;color:inherit}
 .logs,.load .term{font-size:14px}.sit{padding-inline:14px}
 .fin li{grid-template-columns:7.6em minmax(0,1fr) 2.2em 2.4em;gap:10px;font-size:14px}
 .less li{grid-template-columns:minmax(0,1fr);gap:6px}.load h2{font-size:20px}.load .term{font-size:13px;padding-inline:10px}.load li{gap:6px}.head{gap:14px}.rank{width:72px;height:72px;font-size:44px}.head h2{font-size:17px}}
+@media(max-width:920px){.tab .text{display:none}.tab{padding-inline:12px}}
+@media(max-width:700px){
+.menu{padding:8px 6px;gap:4px}.logo{display:none}.pages{margin-left:0;gap:0}.pages .tab{width:44px;padding:0}
+.user{gap:4px}.name{position:absolute;width:1px;height:1px;clip-path:inset(50%)}.out{width:44px;height:44px}}
 @media(hover:none){.keys span{display:none}}
 @media(prefers-reduced-motion:reduce){.track i{transition:none}}
