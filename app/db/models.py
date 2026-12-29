@@ -62,6 +62,18 @@ class User(Base):
 Index("uq_users_username_lower", func.lower(User.username), unique=True)
 
 
+class Token(Base):
+    """A login. Only the token's SHA-256 is stored, so the table cannot be used to log in."""
+
+    __tablename__ = "tokens"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    expires_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
 class Run(Base):
     """A finished run. Runs in progress are not stored here."""
 

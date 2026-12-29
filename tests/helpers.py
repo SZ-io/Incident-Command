@@ -1,4 +1,10 @@
-"""Turn data shared by the tests."""
+"""Data and small tools shared by the tests."""
+
+from pathlib import Path
+
+from alembic.config import Config
+
+ALEMBIC = Config(Path(__file__).parent.parent / "alembic.ini")
 
 LOG = "[02:44:12] CRIT aws-iam: s3:ListBuckets from role/ci-runner-prod"
 
