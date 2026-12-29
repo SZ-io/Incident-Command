@@ -65,6 +65,13 @@ function topBar(mode, right, name = "INCIDENT COMMAND // WAR ROOM") {
   );
 }
 
+/** Above every screen of a logged-in player. Links to other pages go before the name. */
+function accountRow(username, disabled) {
+  const logOut = button("link", "logout", {}, "Log out");
+  logOut.disabled = disabled;
+  return el("div", "account", el("span", "", username), logOut);
+}
+
 // Meters
 
 const goodness = (name, value) => (name === "exposure" ? 100 - value : value);
@@ -289,6 +296,12 @@ export function access(mode, { username, password, message } = {}) {
       target.focus();
       if (target === secret.input && errors.general) target.select();
     },
+    /** Replaces the general message if it is still `from`. Returns whether it did. */
+    notice(from, to) {
+      if (!general.isConnected || general.textContent !== from) return false;
+      general.textContent = to;
+      return true;
+    },
   };
 }
 
@@ -349,6 +362,7 @@ export function loading() {
         ),
       ),
     ],
+    waits: true, // a request is on its way, so "Log out" is disabled
     steps: LOADING_STEPS.length,
     progress(done) {
       marks.forEach((mark, i) => {
@@ -530,10 +544,14 @@ export function offline() {
   };
 }
 
-/** Put a screen on the page. A message comes before the heading, so it gets the focus. */
-export function show(game, screen, moveFocus) {
+/**
+ * Put a screen on the page, under the account row if `username` is not null.
+ * A message comes before the heading, so it gets the focus.
+ */
+export function show(game, screen, moveFocus, username) {
   const win = el("div", "win", ...screen.content);
   game.replaceChildren(win);
+  if (username) game.prepend(accountRow(username, Boolean(screen.waits)));
   document.title = `${screen.title} - Incident Command`;
   for (const fill of win.querySelectorAll("[data-width]")) {
     fill.getBoundingClientRect(); // draw the old width first, so the bar moves

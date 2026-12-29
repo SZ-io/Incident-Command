@@ -14,12 +14,16 @@ const USERNAME = /^[A-Za-z0-9_]{3,20}$/;
 const PASSWORD_MIN = 8;
 const PASSWORD_MAX = 64;
 
+const LOGIN_ENDED = "Your login has ended. Log in again to continue.";
+const LOGGED_OUT = "You are logged out.";
+
 const game = document.getElementById("game");
 const status = document.getElementById("status");
 
 let run = null; // the run on screen
 let previous = null; // the run before the last choice, or null
 let startMeters = null; // the meters at the start of the run, or null if not known
+let owner = null; // the username of the player of this run
 let access = null; // the last login screen that was shown
 let choiceFailed = false; // a choice got no answer and the run was not read since
 let busy = false; // a request is on its way
@@ -31,7 +35,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // Showing a screen
 
 function show(screen, { spoken = "", isError = false } = {}) {
-  screens.show(game, screen, isError || !firstScreen);
+  screens.show(game, screen, isError || !firstScreen, api.username());
   status.textContent = spoken;
   firstScreen = false;
   shownAt = performance.now();
@@ -59,6 +63,7 @@ function accept(next, message) {
   }
   if (!next.path) startMeters = next.meters;
   run = next;
+  owner = api.username();
   choiceFailed = false;
   save();
   showRun(message);
@@ -78,13 +83,13 @@ function showFailure() {
 
 function save() {
   try {
-    const saved = { run, previous, start: startMeters };
+    const saved = { run, previous, start: startMeters, user: owner };
     sessionStorage.setItem(SAVED, JSON.stringify(saved));
   } catch {}
 }
 
 function forget() {
-  run = previous = startMeters = null;
+  run = previous = startMeters = owner = null;
   choiceFailed = false;
   try {
     sessionStorage.removeItem(SAVED);
@@ -95,7 +100,7 @@ function restore() {
   try {
     const saved = JSON.parse(sessionStorage.getItem(SAVED));
     if (saved.run.id && saved.run.story.id && typeof saved.run.path === "string") {
-      ({ run, previous, start: startMeters = null } = saved);
+      ({ run, previous, start: startMeters = null, user: owner = null } = saved);
       return;
     }
   } catch {}
@@ -119,7 +124,8 @@ async function loadRun(message) {
     accept(await api.readRun(run.id), message);
   } catch (error) {
     // 422: the saved ID is damaged.
-    if (error.status === 404 || error.status === 422) showLost();
+    if (error.status === 401) loginEnded();
+    else if (error.status === 404 || error.status === 422) showLost();
     else showFailure();
   }
 }
@@ -142,7 +148,8 @@ async function start(storyId) {
     forget();
     accept(next);
   } catch (error) {
-    if (error.status === 404) {
+    if (error.status === 401) loginEnded();
+    else if (error.status === 404) {
       forget();
       await loadPicker();
     } else showFailure();
@@ -157,6 +164,7 @@ async function choose(button) {
   ]);
   if (reply.status === "fulfilled") return accept(reply.value);
   const { status: code } = reply.reason;
+  if (code === 401) return loginEnded("That choice was not counted.");
   if (code === 404) return showLost();
   choiceFailed = true;
   // Never send the choice again: it may have been counted.
@@ -166,7 +174,7 @@ async function choose(button) {
 
 const loadCurrent = () => (run ? loadRun() : loadPicker());
 
-// Login and registration. The password is never kept: it is only in the form.
+// Login, registration and logout. The password is never kept: it is only in the form.
 
 function showAccess(mode, options = {}) {
   access = screens.access(mode, options);
@@ -241,7 +249,33 @@ async function submit(form) {
     const message = "Your account was created. Log in to continue.";
     return showAccess("login", { username, password, message });
   }
-  await loadCurrent();
+  await enter();
+}
+
+/** After a login: the saved run is shown only to the user who played it. */
+function enter() {
+  if (owner !== api.username()) forget();
+  return loadCurrent();
+}
+
+/** The server refused the token. The run stays saved, for the same user. */
+function loginEnded(extra) {
+  showAccess("login", { message: extra ? `${LOGIN_ENDED} ${extra}` : LOGIN_ENDED });
+}
+
+/** Does not wait for the server, so the next user can log in at once. */
+function logOut() {
+  const reply = api.logOut();
+  forget();
+  showAccess("login", { message: LOGGED_OUT });
+  const shown = access;
+  reply.then((ended) => {
+    if (ended) return;
+    const message =
+      "You are logged out in this tab. The server could not be reached, " +
+      "so this login ends by itself within 24 hours.";
+    if (shown.notice(LOGGED_OUT, message)) status.textContent = message;
+  });
 }
 
 const actions = {
@@ -254,6 +288,7 @@ const actions = {
   },
   access: (button) =>
     showAccess(button.dataset.mode, { username: game.querySelector("#username").value }),
+  logout: logOut,
 };
 
 // Input
@@ -300,4 +335,4 @@ addEventListener("keydown", (event) => {
 });
 
 restore();
-await whileBusy(() => (api.username() ? loadCurrent() : showAccess("login")));
+await whileBusy(() => (api.username() ? enter() : showAccess("login")));

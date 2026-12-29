@@ -40,6 +40,7 @@ button{font:inherit;color:inherit}
 .acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}
 .label{font:700 14px/1.4 var(--mono)}
 
+.account{display:flex;flex-wrap:wrap;gap:0 16px;justify-content:flex-end;align-items:center;padding-inline:4px;font:500 15px/1.4 var(--mono);color:var(--dim)}
 .link{min-height:44px;padding:0 4px;border:0;background:none;color:var(--green);font:500 15px/1.4 var(--mono);text-decoration:underline;text-underline-offset:4px;cursor:pointer}
 .link:hover{color:#7dffb0}.link:disabled{opacity:.45;cursor:default}
 

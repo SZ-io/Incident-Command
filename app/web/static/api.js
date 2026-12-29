@@ -44,17 +44,18 @@ export const username = () => login?.username ?? null;
 
 // Requests
 
-async function request(path, { body, method } = {}) {
+async function request(path, { body, method, token = login?.token, keepalive } = {}) {
   const options = {
     method: method ?? (body ? "POST" : "GET"),
     headers: {},
     signal: AbortSignal.timeout(TIMEOUT_MS),
+    keepalive,
   };
   if (body) {
     options.headers["Content-Type"] = "application/json";
     options.body = JSON.stringify(body);
   }
-  if (login) options.headers.Authorization = `Bearer ${login.token}`;
+  if (token) options.headers.Authorization = `Bearer ${token}`;
   let response, data;
   try {
     response = await fetch(`/api${path}`, options);
@@ -62,6 +63,8 @@ async function request(path, { body, method } = {}) {
   } catch {
     throw new ApiError(null); // no connection, timeout, or a reply cut short
   }
+  // Only the login that was refused: a newer one may have replaced it.
+  if (response.status === 401 && token && token === login?.token) setLogin(null);
   if (!response.ok) throw new ApiError(response.status);
   return data;
 }
@@ -82,4 +85,17 @@ export async function logIn(name, password) {
   const body = { username: name, password };
   const { token, username } = await request("/login", { body });
   setLogin({ token, username });
+}
+
+/** Clears the tab first, then tells the server. False if the server may not know. */
+export async function logOut() {
+  const { token } = login;
+  setLogin(null);
+  try {
+    // keepalive: closing the tab does not stop the request.
+    await request("/logout", { method: "POST", token, keepalive: true });
+    return true;
+  } catch (error) {
+    return error.status === 401; // the login had already ended
+  }
 }
