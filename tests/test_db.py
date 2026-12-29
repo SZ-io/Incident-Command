@@ -1,12 +1,12 @@
 from datetime import UTC, datetime, timedelta, timezone
 from io import StringIO
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from alembic import command
 from alembic.config import Config
 from helpers import ALEMBIC
-from sqlalchemy import inspect, make_url, select, text
+from sqlalchemy import Engine, event, inspect, make_url, select, text
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -34,6 +34,7 @@ def make_run(**changes) -> Run:
         "score": 75,
         "rank": "A",
         "mode": "offline",
+        "story_id": "cicd-token-leak",
         "finished_at": datetime(2026, 1, 2, 3, 4, tzinfo=UTC),
     }
     return Run(**(values | changes))
@@ -59,7 +60,28 @@ def test_neon_url_uses_psycopg_3(monkeypatch, scheme):
     assert url.drivername == "postgresql+psycopg"
     assert url.query["sslmode"] == "require"
     assert "secret" not in str(url)
-    make_engine(url)  # the driver is installed; this does not connect
+    engine = make_engine(url)  # the driver is installed; this does not connect
+    assert connect_arguments(engine)["connect_timeout"] == 10
+
+
+def connect_arguments(engine: Engine) -> dict:
+    """What the engine gives to the driver. Stops before a connection is made."""
+    seen = {}
+
+    @event.listens_for(engine, "do_connect")
+    def stop(_dialect, _record, _args, arguments):
+        seen.update(arguments)
+        raise InterruptedError
+
+    with pytest.raises(InterruptedError):
+        engine.connect()
+    return seen
+
+
+def test_sqlite_gets_no_connection_timeout():
+    assert "connect_timeout" not in connect_arguments(
+        make_engine(make_url("sqlite://"))
+    )
 
 
 def test_empty_url_falls_back_to_local_sqlite(monkeypatch):
@@ -168,7 +190,18 @@ def test_same_run_cannot_be_saved_twice(session):
 
 @pytest.mark.parametrize(
     "bad",
-    [{"score": 101}, {"exposure": -1}, {"rank": "D"}, {"mode": "x"}, {"path": "A"}],
+    [
+        {"score": 101},
+        {"uptime": 101},
+        {"exposure": -1},
+        {"evidence": 101},
+        {"speed": -1},
+        {"rank": "D"},
+        {"mode": "x", "story_id": None},  # without a story, only the mode is wrong
+        {"path": "A"},
+        {"mode": "offline", "story_id": None},
+        {"mode": "live"},  # with a story
+    ],
 )
 def test_invalid_run_values_are_rejected(session, bad):
     user = add_user(session)
@@ -176,6 +209,105 @@ def test_invalid_run_values_are_rejected(session, bad):
 
     with pytest.raises(IntegrityError):
         session.commit()
+
+
+def test_live_run_without_a_story_is_saved(session):
+    user = add_user(session)
+    session.add(make_run(user_id=user.id, mode="live", story_id=None))
+    session.commit()
+    assert session.scalars(select(Run.story_id)).all() == [None]
+
+
+def test_an_old_offline_run_stops_the_upgrade(engine):
+    command.upgrade(ALEMBIC, "0002")
+    with engine.begin() as connection:
+        connection.execute(text("INSERT INTO users VALUES (1, 'Dana', 'hash')"))
+        connection.execute(
+            text(
+                "INSERT INTO runs VALUES ('0123456789abcdef0123456789abcdef', 1, 'AAC',"
+                " 95, 0, 95, 70, 90, 'S', 'offline', '2026-01-02 03:04:00.000000')"
+            )
+        )
+    before = schema_and_runs(engine)
+
+    with pytest.raises(RuntimeError, match="1 offline runs have no story ID"):
+        command.upgrade(ALEMBIC, "head")
+    assert schema_and_runs(engine) == before
+
+    with engine.begin() as connection:
+        connection.execute(text("DELETE FROM runs"))
+    command.upgrade(ALEMBIC, "head")
+    columns = [column["name"] for column in inspect(engine).get_columns("runs")]
+    assert "story_id" in columns
+
+
+def schema_and_runs(engine: Engine) -> list[list]:
+    queries = (
+        "SELECT name, sql FROM sqlite_master ORDER BY name",
+        "SELECT version_num FROM alembic_version",
+        "SELECT * FROM runs",
+    )
+    with engine.connect() as connection:
+        return [connection.execute(text(query)).all() for query in queries]
+
+
+# Finished runs
+
+
+def test_save_run_keeps_the_first_record(session):
+    user_id, run_id = add_user(session).id, uuid4()
+    first = datetime(2026, 1, 2, 3, 4, tzinfo=UTC)
+    record = make_run(id=run_id, user_id=user_id, finished_at=first)
+    assert db.save_run(session, record) == "ACB"
+    session.expunge_all()
+
+    later = first + timedelta(minutes=1)
+    again = make_run(id=run_id, user_id=user_id, path="AAA", finished_at=later)
+    assert db.save_run(session, again) == "ACB"
+
+    [saved] = db.list_runs(session, user_id)
+    assert (saved.id, saved.path, saved.finished_at) == (run_id, "ACB", first)
+
+
+def test_run_of_an_unknown_user_is_not_saved(session, caplog):
+    user_id, run_id = add_user(session).id, uuid4()
+    with pytest.raises(db.SaveFailed):
+        db.save_run(session, make_run(id=run_id, user_id=999))
+    [warning] = caplog.messages
+    assert warning == f"run {run_id} was not saved: IntegrityError"
+    # The session still works.
+    assert db.save_run(session, make_run(id=run_id, user_id=user_id)) == "ACB"
+
+
+def test_id_of_another_users_record_is_not_saved(session):
+    dana, omer = add_user(session, "Dana").id, add_user(session, "Omer").id
+    run_id = uuid4()
+    db.save_run(session, make_run(id=run_id, user_id=dana))
+    with pytest.raises(db.SaveFailed):
+        db.save_run(session, make_run(id=run_id, user_id=omer, path="AAA"))
+    assert db.find_run(session, run_id, dana).path == "ACB"
+
+
+def test_runs_are_listed_newest_first_in_a_fixed_order(session):
+    user_id = add_user(session).id
+    time = datetime(2026, 1, 2, 3, 4, tzinfo=UTC)
+    low, high, old, new = UUID(int=1), UUID(int=2), UUID(int=3), UUID(int=0)
+    for run_id, minutes in [(low, 0), (new, 1), (old, -1), (high, 0)]:
+        finished_at = time + timedelta(minutes=minutes)
+        db.save_run(
+            session, make_run(id=run_id, user_id=user_id, finished_at=finished_at)
+        )
+    assert [run.id for run in db.list_runs(session, user_id)] == [new, high, low, old]
+
+
+def test_runs_are_found_only_for_their_user(session):
+    dana, omer = add_user(session, "Dana").id, add_user(session, "Omer").id
+    run_id = uuid4()
+    db.save_run(session, make_run(id=run_id, user_id=dana))
+    assert db.find_run(session, run_id, dana).id == run_id
+    assert db.find_run(session, run_id, omer) is None
+    assert db.find_run(session, uuid4(), dana) is None
+    assert db.list_runs(session, omer) == []
 
 
 # Account queries

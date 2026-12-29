@@ -87,6 +87,7 @@ class Run(Base):
         CheckConstraint("score BETWEEN 0 AND 100", name="score"),
         CheckConstraint("rank IN ('S', 'A', 'B', 'C')", name="rank"),
         CheckConstraint("mode IN ('live', 'offline')", name="mode"),
+        CheckConstraint("(mode = 'offline') = (story_id IS NOT NULL)", name="story_id"),
     )
 
     # Given to the run when it starts, so saving the same run twice is rejected.
@@ -100,6 +101,8 @@ class Run(Base):
     score: Mapped[int]
     rank: Mapped[str] = mapped_column(String(1))
     mode: Mapped[str] = mapped_column(String(7))
+    # NULL only for a live run. No foreign key: stories are files.
+    story_id: Mapped[str | None] = mapped_column(String(64))
     finished_at: Mapped[datetime] = mapped_column(UtcDateTime)
 
     user: Mapped[User] = relationship(back_populates="runs")

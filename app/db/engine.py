@@ -26,8 +26,12 @@ def database_url() -> URL:
 
 
 def make_engine(url: URL) -> Engine:
+    # The browser gives up after 15 seconds, so the server gives up earlier.
+    # SQLite does not know this setting.
+    postgres = url.get_backend_name() == "postgresql"
+    connect_args = {"connect_timeout": 10} if postgres else {}
     # pre_ping: Neon drops idle connections, so check one before using it.
-    engine = create_engine(url, pool_pre_ping=True)
+    engine = create_engine(url, pool_pre_ping=True, connect_args=connect_args)
     if engine.dialect.name == "sqlite":
 
         @event.listens_for(engine, "connect")
