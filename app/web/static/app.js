@@ -1,4 +1,4 @@
-// The game flow: which screen is shown, the login form, the saved run, clicks and keys.
+// The game flow: the page of the address, the login form, the saved run, clicks and keys.
 
 import * as api from "./api.js";
 import * as screens from "./screens.js";
@@ -14,6 +14,10 @@ const USERNAME = /^[A-Za-z0-9_]{3,20}$/;
 const PASSWORD_MIN = 8;
 const PASSWORD_MAX = 64;
 
+// The addresses besides the game. Any other hash is the game.
+const RUNS = "#my-runs";
+const ONE_RUN = /^#my-runs\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i;
+
 const LOGIN_ENDED = "Your login has ended. Log in again to continue.";
 const LOGGED_OUT = "You are logged out.";
 
@@ -27,6 +31,8 @@ let owner = null; // the username of the player of this run
 let access = null; // the last login screen that was shown
 let choiceFailed = false; // a choice got no answer and the run was not read since
 let busy = false; // a request is on its way
+let addressChanged = false; // while busy, so the page of the address is not shown yet
+let loggedOut = false; // by the button, and nobody has logged in since
 let shownAt = 0;
 let firstScreen = true;
 
@@ -174,6 +180,48 @@ async function choose(button) {
 
 const loadCurrent = () => (run ? loadRun() : loadPicker());
 
+// My runs and an opened run. They never touch the run in progress or its saved copy.
+
+/** For a page that is not the game: a failed choice has nothing to do with it. */
+function showPageError(error) {
+  if (error.status === 401) loginEnded();
+  else show(screens.offline(), { isError: true });
+}
+
+async function openRuns() {
+  try {
+    show(screens.myRuns(await api.listRuns()));
+  } catch (error) {
+    showPageError(error);
+  }
+}
+
+async function openSaved(id) {
+  try {
+    const saved = await api.readRun(id);
+    const finished = saved.status === "finished";
+    show(finished ? screens.savedRun(saved) : screens.unavailable());
+  } catch (error) {
+    if (error.status === 404 || error.status === 422) show(screens.unavailable());
+    else showPageError(error);
+  }
+}
+
+// The address decides which page is shown. Buttons only change the address.
+
+function loadPage() {
+  const id = location.hash.match(ONE_RUN)?.[1];
+  if (id) return openSaved(id);
+  return location.hash === RUNS ? openRuns() : loadCurrent();
+}
+
+function go(hash) {
+  if (location.hash === hash) return loadPage(); // no event for the same address
+  location.hash = hash; // the hashchange listener loads the page
+}
+
+const clearAddress = () => history.replaceState(null, "", location.pathname);
+
 // Login, registration and logout. The password is never kept: it is only in the form.
 
 function showAccess(mode, options = {}) {
@@ -254,8 +302,9 @@ async function submit(form) {
 
 /** After a login: the saved run is shown only to the user who played it. */
 function enter() {
+  loggedOut = false;
   if (owner !== api.username()) forget();
-  return loadCurrent();
+  return loadPage();
 }
 
 /** The server refused the token. The run stays saved, for the same user. */
@@ -267,6 +316,8 @@ function loginEnded(extra) {
 function logOut() {
   const reply = api.logOut();
   forget();
+  loggedOut = true;
+  clearAddress();
   showAccess("login", { message: LOGGED_OUT });
   const shown = access;
   reply.then((ended) => {
@@ -281,7 +332,10 @@ function logOut() {
 const actions = {
   start: (button) => start(button.dataset.story),
   choose,
-  retry: loadCurrent,
+  retry: loadPage,
+  runs: () => go(RUNS),
+  open: (button) => go(`${RUNS}/${button.dataset.run}`),
+  game: () => go(""),
   home: () => {
     forget();
     return loadPicker();
@@ -293,11 +347,21 @@ const actions = {
 
 // Input
 
-/** Input is ignored until `action` is done. */
+function disableButtons() {
+  for (const button of game.querySelectorAll("button")) button.disabled = true;
+}
+
+/** Input is ignored until `action` is done. Then a changed address gets its page. */
 async function whileBusy(action) {
   busy = true;
   try {
     await action();
+    while (addressChanged) {
+      addressChanged = false;
+      if (!api.username()) continue; // the next login loads the page
+      disableButtons();
+      await loadPage();
+    }
   } finally {
     busy = false;
   }
@@ -305,7 +369,7 @@ async function whileBusy(action) {
 
 function act(button) {
   if (busy || performance.now() - shownAt < PAUSE_MS) return;
-  for (const other of game.querySelectorAll("button")) other.disabled = true;
+  disableButtons();
   whileBusy(() => actions[button.dataset.act](button));
 }
 
@@ -324,6 +388,18 @@ game.addEventListener("submit", (event) => {
   event.preventDefault();
   // No pause after a new screen: a password manager can submit at once.
   if (!busy) whileBusy(() => submit(event.target));
+});
+
+// A button of this page, Back, Forward or a typed address.
+addEventListener("hashchange", () => {
+  if (loggedOut) {
+    clearAddress(); // so the next user does not start on a page of the last one
+  } else if (busy) {
+    addressChanged = true;
+  } else if (api.username()) {
+    disableButtons();
+    whileBusy(loadPage);
+  }
 });
 
 addEventListener("keydown", (event) => {

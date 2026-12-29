@@ -73,6 +73,7 @@ const runPath = (id) => `/runs/${encodeURIComponent(id)}`;
 
 export const listStories = () => request("/stories");
 export const startRun = (storyId) => request("/runs", { body: { story_id: storyId } });
+export const listRuns = () => request("/runs");
 export const readRun = (id) => request(runPath(id));
 export const choose = (id, turn, option) =>
   request(`${runPath(id)}/choices`, { body: { turn, option } });
