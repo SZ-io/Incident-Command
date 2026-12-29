@@ -4,8 +4,21 @@ import os
 os.environ["DATABASE_URL"] = "sqlite://"
 
 import pytest
+from argon2 import PasswordHasher
+from argon2.profiles import CHEAPEST
 
+from app.auth import passwords
 from app.db import get_engine
+
+
+@pytest.fixture(autouse=True)
+def real_hasher(monkeypatch) -> PasswordHasher:
+    """Every test hashes with the cheapest settings. Returns the real hasher."""
+    real = passwords.HASHER
+    cheap = PasswordHasher.from_parameters(CHEAPEST)
+    monkeypatch.setattr(passwords, "HASHER", cheap)
+    monkeypatch.setattr(passwords, "NOTHING_HASH", cheap.hash(passwords.NOTHING))
+    return real
 
 
 @pytest.fixture
