@@ -1,4 +1,7 @@
-"""The game page and its static files (game spec). The behavior is checked by hand."""
+"""The game page and its static files (game and accounts specs).
+
+The behavior of the screens is checked by hand.
+"""
 
 import re
 from collections.abc import Iterator
@@ -7,6 +10,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from app import auth
 from app.main import app
 from app.web import STATIC
 
@@ -30,6 +34,11 @@ OUTSIDE_URL = re.compile(r"\w+://|[\"'(=]\s*//\w")
 WRITES_HTML = re.compile(
     r"innerHTML|outerHTML|insertAdjacentHTML|document\s*\.\s*write|DOMParser"
     r"|createContextualFragment|setHTMLUnsafe|\beval\b|new\s+Function"
+)
+# The login token lives in api.js only, and the password is never cut or logged.
+TOKEN = re.compile(r"Authorization|incident-command-login")
+FORBIDDEN = re.compile(
+    r"localStorage|minLength|maxLength|\bconsole\s*\.", re.IGNORECASE
 )
 SOURCES = sorted(p for p in STATIC.rglob("*") if p.suffix in LINKS)
 SCRIPTS = [p for p in SOURCES if p.suffix == ".js"]
@@ -135,6 +144,43 @@ def test_scripts_never_write_html(path):
 )
 def test_html_writing_is_caught(bad):
     assert WRITES_HTML.search(bad)
+
+
+def test_browser_rules_match_the_server():
+    script = (STATIC / "app.js").read_text(encoding="utf-8")
+
+    def constant(name: str) -> str:
+        return re.search(rf"^const {name} = (.+);$", script, re.MULTILINE)[1]
+
+    assert constant("USERNAME") == f"/{auth.USERNAME_PATTERN}/"
+    assert int(constant("PASSWORD_MIN")) == auth.PASSWORD_MIN
+    assert int(constant("PASSWORD_MAX")) == auth.PASSWORD_MAX
+
+
+def test_only_api_js_knows_the_token():
+    knows = {p.name for p in SCRIPTS if TOKEN.search(p.read_text(encoding="utf-8"))}
+    assert knows == {"api.js"}
+
+
+@pytest.mark.parametrize("path", SCRIPTS, ids=lambda p: p.name)
+def test_scripts_use_nothing_forbidden(path):
+    assert not FORBIDDEN.search(path.read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize(
+    ("pattern", "bad"),
+    [
+        (TOKEN, "headers.Authorization = token"),
+        (TOKEN, 'sessionStorage.getItem("incident-command-login")'),
+        (FORBIDDEN, "localStorage.setItem(key, token)"),
+        (FORBIDDEN, "input.minLength = 8"),
+        (FORBIDDEN, "input.maxLength = 64"),
+        (FORBIDDEN, 'input.setAttribute("maxlength", 64)'),
+        (FORBIDDEN, "console.log(password)"),
+    ],
+)
+def test_token_leaks_and_forbidden_code_are_caught(pattern, bad):
+    assert pattern.search(bad)
 
 
 @pytest.mark.parametrize("url", ["/health", "/api/stories", "/docs"])

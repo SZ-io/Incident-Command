@@ -1,4 +1,4 @@
-// The game flow: which screen is shown, the saved run, clicks and keys.
+// The game flow: which screen is shown, the login form, the saved run, clicks and keys.
 
 import * as api from "./api.js";
 import * as screens from "./screens.js";
@@ -9,12 +9,18 @@ const PAUSE_MS = 500; // a new screen ignores input, so a double click counts on
 const STEP_MS = 450; // each loading step
 const LOADED_MS = 300; // the finished loading screen, before Turn 1
 
+// The browser's copy of the rules in app/auth/accounts.py. A test compares them.
+const USERNAME = /^[A-Za-z0-9_]{3,20}$/;
+const PASSWORD_MIN = 8;
+const PASSWORD_MAX = 64;
+
 const game = document.getElementById("game");
 const status = document.getElementById("status");
 
 let run = null; // the run on screen
 let previous = null; // the run before the last choice, or null
 let startMeters = null; // the meters at the start of the run, or null if not known
+let access = null; // the last login screen that was shown
 let choiceFailed = false; // a choice got no answer and the run was not read since
 let busy = false; // a request is on its way
 let shownAt = 0;
@@ -160,6 +166,84 @@ async function choose(button) {
 
 const loadCurrent = () => (run ? loadRun() : loadPicker());
 
+// Login and registration. The password is never kept: it is only in the form.
+
+function showAccess(mode, options = {}) {
+  access = screens.access(mode, options);
+  show(access, { isError: Boolean(options.message) });
+}
+
+function showErrors(errors) {
+  access.fail(errors);
+  status.textContent = errors.general ?? "";
+}
+
+/** The broken rules, or null. The server checks them again. */
+function brokenRules(mode, username, password) {
+  const errors = {};
+  if (mode === "register") {
+    const length = [...password].length; // characters, as the server counts them
+    if (!USERNAME.test(username)) {
+      errors.username = "Use 3-20 characters: A-Z, a-z, 0-9 and _.";
+    }
+    if (length < PASSWORD_MIN || length > PASSWORD_MAX) {
+      errors.password = "Use 8-64 characters.";
+    }
+  } else {
+    if (!username) errors.username = "Enter your username.";
+    if (!password) errors.password = "Enter your password.";
+  }
+  const [focus] = Object.keys(errors); // the username comes first
+  return focus ? { ...errors, focus } : null;
+}
+
+/** What to show for a failed request of the login screen. */
+function refusal(mode, code) {
+  if (mode === "login" && code === 401) {
+    return { general: "Wrong username or password.", focus: "password" };
+  }
+  if (mode === "register" && code === 409) {
+    return {
+      username: "This username is taken. Choose another, or log in if it is yours.",
+      focus: "username",
+    };
+  }
+  if (code === 422) {
+    return {
+      general:
+        "The server did not accept this username or password. Check the rules.",
+      focus: "username",
+    };
+  }
+  if (code !== null) return { general: "The server had a problem. Try again." };
+  const lost = mode === "register" ? " Your account may already exist." : "";
+  return { general: `Can't reach the server. Try again.${lost}` };
+}
+
+async function submit(form) {
+  const { mode } = form.dataset;
+  const username = form.elements.username.value.trim();
+  const password = form.elements.password.value;
+  status.textContent = "";
+  const errors = brokenRules(mode, username, password);
+  if (errors) return showErrors(errors);
+
+  access.waiting();
+  let registered = false;
+  try {
+    if (mode === "register") {
+      await api.register(username, password);
+      registered = true;
+    }
+    await api.logIn(username, password);
+  } catch (error) {
+    if (!registered) return showErrors(refusal(mode, error.status));
+    const message = "Your account was created. Log in to continue.";
+    return showAccess("login", { username, password, message });
+  }
+  await loadCurrent();
+}
+
 const actions = {
   start: (button) => start(button.dataset.story),
   choose,
@@ -168,19 +252,26 @@ const actions = {
     forget();
     return loadPicker();
   },
+  access: (button) =>
+    showAccess(button.dataset.mode, { username: game.querySelector("#username").value }),
 };
 
 // Input
 
-async function act(button) {
-  if (busy || performance.now() - shownAt < PAUSE_MS) return;
+/** Input is ignored until `action` is done. */
+async function whileBusy(action) {
   busy = true;
-  for (const other of game.querySelectorAll("button")) other.disabled = true;
   try {
-    await actions[button.dataset.act](button);
+    await action();
   } finally {
     busy = false;
   }
+}
+
+function act(button) {
+  if (busy || performance.now() - shownAt < PAUSE_MS) return;
+  for (const other of game.querySelectorAll("button")) other.disabled = true;
+  whileBusy(() => actions[button.dataset.act](button));
 }
 
 /** The printed letter, or the key's position on a layout without Latin letters. */
@@ -190,18 +281,23 @@ function letterOf(event) {
 }
 
 game.addEventListener("click", (event) => {
-  const button = event.target.closest("button");
+  const button = event.target.closest("button[data-act]"); // not the form's submit button
   if (button) act(button);
+});
+
+game.addEventListener("submit", (event) => {
+  event.preventDefault();
+  // No pause after a new screen: a password manager can submit at once.
+  if (!busy) whileBusy(() => submit(event.target));
 });
 
 addEventListener("keydown", (event) => {
   if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.target instanceof HTMLInputElement) return; // typing in the login form
   const letter = letterOf(event);
   const button = letter && game.querySelector(`[data-option="${letter}"]:enabled`);
   if (button) act(button);
 });
 
 restore();
-busy = true;
-await loadCurrent();
-busy = false;
+await whileBusy(() => (api.username() ? loadCurrent() : showAccess("login")));
