@@ -213,6 +213,12 @@ def test_only_api_js_knows_the_token():
     assert knows == {"api.js"}
 
 
+def test_the_browser_caches_no_api_answer():
+    script = (STATIC / "api.js").read_text(encoding="utf-8")
+    assert script.count("await fetch(") == 1  # every request goes through one function
+    assert 'cache: "no-store"' in script
+
+
 @pytest.mark.parametrize("path", SCRIPTS, ids=lambda p: p.name)
 def test_scripts_use_nothing_forbidden(path):
     assert not FORBIDDEN.search(path.read_text(encoding="utf-8"))
