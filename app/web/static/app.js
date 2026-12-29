@@ -16,6 +16,7 @@ const PASSWORD_MAX = 64;
 
 // The addresses besides the game. Any other hash is the game.
 const RUNS = "#my-runs";
+const LEADERBOARD = "#leaderboard";
 const ONE_RUN = /^#my-runs\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i;
 
 const LOGIN_ENDED = "Your login has ended. Log in again to continue.";
@@ -180,7 +181,7 @@ async function choose(button) {
 
 const loadCurrent = () => (run ? loadRun() : loadPicker());
 
-// My runs and an opened run. They never touch the run in progress or its saved copy.
+// My runs, an opened run and the leaderboard. They never touch the run in progress or its saved copy.
 
 /** For a page that is not the game: a failed choice has nothing to do with it. */
 function showPageError(error, page) {
@@ -188,11 +189,12 @@ function showPageError(error, page) {
   else show(screens.offline(page), { isError: true });
 }
 
-async function openRuns() {
+/** A page made from one request. `page` is its menu item. */
+async function openList(page, load, screen) {
   try {
-    show(screens.myRuns(await api.listRuns()));
+    show(screen(await load()));
   } catch (error) {
-    showPageError(error, "runs");
+    showPageError(error, page);
   }
 }
 
@@ -212,7 +214,11 @@ async function openSaved(id) {
 function loadPage() {
   const id = location.hash.match(ONE_RUN)?.[1];
   if (id) return openSaved(id);
-  return location.hash === RUNS ? openRuns() : loadCurrent();
+  if (location.hash === RUNS) return openList("runs", api.listRuns, screens.myRuns);
+  if (location.hash === LEADERBOARD) {
+    return openList("leaderboard", api.leaderboard, screens.leaderboard);
+  }
+  return loadCurrent();
 }
 
 function go(hash) {
@@ -334,6 +340,7 @@ const actions = {
   choose,
   retry: loadPage,
   runs: () => go(RUNS),
+  leaderboard: () => go(LEADERBOARD),
   open: (button) => go(`${RUNS}/${button.dataset.run}`),
   /** A finished run is left behind: it stays in My runs. */
   game: () => {

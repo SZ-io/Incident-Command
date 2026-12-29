@@ -21,12 +21,16 @@ const LOADING_STEPS = [
 const MENU = [
   { act: "game", icon: "play", text: "Play" },
   { act: "runs", icon: "clock", text: "My runs" },
+  { act: "leaderboard", icon: "trophy", text: "Leaderboard" },
 ];
 
 const SVG = "http://www.w3.org/2000/svg"; // a name, not an address: nothing is loaded
 const ICONS = {
   play: "M6 4l13 8-13 8z",
   clock: "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 7v5l3 2",
+  trophy: "M7 4h10v5a5 5 0 0 1-10 0zM7 6H4c0 3 1 5 3.5 5M17 6h3c0 3-1 5-3.5 5M12 14v4M8 20h8",
+  person: "M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21c1-5 4-7 8-7s7 2 8 7",
+  lock: "M7 11h10a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2zM8 11V8a4 4 0 0 1 8 0v3",
   exit: "M14 4H5v16h9M10 12h11M17 8l4 4-4 4",
 };
 const BRAND = "M16 2l12 5v9c0 7-5 11-12 14C9 27 4 23 4 16V7zM9 17h4l2-6 3 10 2-4h3";
@@ -239,8 +243,6 @@ const ACCESS = {
     passwordKind: "current-password",
     usernameHint: [],
     passwordHint: [],
-    otherMode: "register",
-    question: "New here?",
   },
   register: {
     title: "Create an account",
@@ -252,13 +254,46 @@ const ACCESS = {
       "8-64 characters. Spaces count.",
       "There is no password reset, so keep it safe.",
     ],
-    otherMode: "login",
-    question: "Have an account?",
   },
 };
 
-/** A label, an input, its hint lines and a place for its error. */
-function field(name, labelText, { type, value = "", autocomplete, hint }) {
+/** Beside the form, and above it on a phone. The only h1 of the login screen. */
+function hero() {
+  const line = (color, level, text) =>
+    el("div", "", el("span", color, level), ` ${text}`);
+  return el(
+    "div",
+    "hero",
+    el(
+      "div",
+      "",
+      brand(),
+      el("h1", "", "INCIDENT COMMAND"),
+      el("p", "", "Three turns. Four meters.", el("br"), "Every choice has a price."),
+    ),
+    hidden(
+      el(
+        "div",
+        "feed",
+        line("r", "CRIT", "build token used from outside"),
+        line("a", "WARN", "backup bucket is being read"),
+        line("g", ">", "waiting for a commander_"),
+      ),
+    ),
+  );
+}
+
+/** The tab of a mode. The open one has no action, so pressing it keeps the form. */
+function modeTab(mode, isOpen) {
+  const node = isOpen ? el("button", "tab") : button("tab", "access", { mode });
+  node.type = "button";
+  node.textContent = ACCESS[mode].submit;
+  node.setAttribute("aria-pressed", String(isOpen));
+  return node;
+}
+
+/** A label, an input with an icon, its hint lines and a place for its error. */
+function field(name, labelText, { type, symbol, value = "", autocomplete, hint }) {
   const label = el("label", "", labelText);
   label.htmlFor = name;
   const input = el("input", "");
@@ -270,7 +305,7 @@ function field(name, labelText, { type, value = "", autocomplete, hint }) {
   input.setAttribute("aria-describedby", `${hints.id} ${error.id}`);
   return {
     input,
-    node: el("div", "field", label, input, hints, error),
+    node: el("div", "field", label, el("div", "in", icon(symbol), input), hints, error),
     setError(text = "") {
       error.textContent = text;
       if (text) input.setAttribute("aria-invalid", "true");
@@ -287,6 +322,7 @@ export function access(mode, { username, password, message } = {}) {
   const words = ACCESS[mode];
   const name = field("username", "Username", {
     type: "text",
+    symbol: "person",
     value: username,
     autocomplete: "username",
     hint: words.usernameHint,
@@ -295,6 +331,7 @@ export function access(mode, { username, password, message } = {}) {
   name.input.spellcheck = false;
   const secret = field("password", "Password", {
     type: "password",
+    symbol: "lock",
     value: password,
     autocomplete: words.passwordKind,
     hint: words.passwordHint,
@@ -308,8 +345,12 @@ export function access(mode, { username, password, message } = {}) {
 
   const submit = el("button", "go", words.submit);
   submit.type = "submit";
-  const { otherMode } = words;
-  const change = button("link", "access", { mode: otherMode }, ACCESS[otherMode].title);
+
+  const tabs = Object.keys(ACCESS).map((name) => modeTab(name, name === mode));
+  const change = tabs.find((tab) => tab.dataset.act);
+  const modes = el("div", "modes", ...tabs);
+  modes.setAttribute("role", "group");
+  modes.ariaLabel = "Log in or create an account";
 
   const form = el(
     "form",
@@ -318,13 +359,13 @@ export function access(mode, { username, password, message } = {}) {
     secret.node,
     el("label", "reveal", reveal, "Show password"),
     submit,
-    el("p", "other", words.question, " ", change),
   );
   form.noValidate = true; // app.js checks the fields
   form.dataset.mode = mode;
 
   const general = focusTarget(el("p", "say"));
-  const box = el("div", "access", focusTarget(el("h2", "", words.title)), form);
+  const heading = focusTarget(el("h2", "sr", words.title));
+  const box = el("div", "access", heading, modes, form);
 
   function say(text = "") {
     general.textContent = text;
@@ -344,7 +385,8 @@ export function access(mode, { username, password, message } = {}) {
   say(message);
   return {
     title: words.title,
-    content: [topBar(null, "STANDBY", "INCIDENT COMMAND // ACCESS"), box],
+    split: true,
+    content: [hero(), box],
     waiting: () => setState({ isWaiting: true }),
     /** `focus` is "username" or "password", or nothing for the general message. */
     fail({ focus, ...errors }) {
@@ -645,6 +687,69 @@ export function myRuns(runs) {
   };
 }
 
+// The leaderboard
+
+const PODIUM = ["1st", "2nd", "3rd"];
+
+/** The username and what stands next to it. */
+const playerName = ({ username, you }) =>
+  el("div", "player", el("span", "", username), you ? el("span", "you", "You") : null);
+
+/** One place. `isLarge` is for the first three, where the score comes first. */
+function placeEntry(entry, place, isLarge) {
+  const score = el("span", "total", el("span", "sr", "Score "), `${entry.score}`);
+  const player = playerName(entry);
+  const title = el("span", "title", runTitle(entry));
+  return el(
+    "li",
+    entry.you ? "me" : "",
+    el("span", "place", place),
+    rankBox(entry.rank),
+    ...(isLarge ? [score, player, title] : [player, title, score]),
+    modeBadge(entry.mode),
+  );
+}
+
+/** `entries` are in order: the place is the position in the list. */
+export function leaderboard(entries) {
+  const large = PODIUM.length;
+  const podium = entries
+    .slice(0, large)
+    .map((entry, i) => placeEntry(entry, PODIUM[i], true));
+  const rows = entries
+    .slice(large)
+    .map((entry, i) => placeEntry(entry, `${large + 1 + i}`, false));
+  const rowList = el("ol", "rows", ...rows);
+  rowList.start = large + 1;
+  const list = [
+    el(
+      "p",
+      "dim",
+      "The best run of each player. Equal scores: the earlier run is first.",
+    ),
+    el("ol", "podium", ...podium),
+    rows.length ? rowList : null,
+  ];
+  const empty = el(
+    "p",
+    "dim",
+    "No finished runs yet. Finish one and take first place.",
+  );
+  return {
+    title: "Leaderboard",
+    page: "leaderboard",
+    content: [
+      topBar(null, "STANDBY", "INCIDENT COMMAND // LEADERBOARD"),
+      el(
+        "div",
+        "board",
+        focusTarget(el("h2", "", "Leaderboard")),
+        ...(entries.length ? list : [empty]),
+      ),
+    ],
+  };
+}
+
 const backToRuns = () =>
   el("div", "acts", button("go", "runs", {}, "Back to My runs"));
 
@@ -726,7 +831,7 @@ export function offline(page) {
  * A message comes before the heading, so it gets the focus.
  */
 export function show(game, screen, moveFocus, username) {
-  const win = el("div", "win", ...screen.content);
+  const win = el("div", screen.split ? "win split" : "win", ...screen.content);
   game.replaceChildren(win);
   if (username) game.prepend(menu(username, screen.page, Boolean(screen.waits)));
   document.title = `${screen.title} - Incident Command`;
