@@ -11,8 +11,9 @@ export class ApiError extends Error {
   }
 }
 
-// The login of this tab: { token, username }, or null. sessionStorage keeps it for a
-// refresh. Without sessionStorage it lasts until the page is closed or refreshed.
+// The login of this tab: { token, username, picture }, or null. The picture is null for
+// the first letter of the username. sessionStorage keeps the login for a refresh. Without
+// sessionStorage it lasts until the page is closed or refreshed.
 
 let login = null;
 
@@ -27,10 +28,11 @@ function setLogin(next) {
 /** A damaged token would make every fetch() throw, so it counts as no login. */
 function restoreLogin() {
   try {
-    const { token, username } = JSON.parse(sessionStorage.getItem(SAVED_LOGIN));
+    const { token, username, picture } = JSON.parse(sessionStorage.getItem(SAVED_LOGIN));
     const isText = typeof token === "string" && typeof username === "string";
     if (isText && /^[\w-]+$/.test(token) && username) {
-      login = { token, username };
+      const isPicture = ["name", "url"].every((key) => typeof picture?.[key] === "string");
+      login = { token, username, picture: isPicture ? picture : null };
       return;
     }
   } catch {}
@@ -42,19 +44,28 @@ restoreLogin();
 /** The logged-in username, or null. */
 export const username = () => login?.username ?? null;
 
+/** The picture of the logged-in user, or null. */
+export const picture = () => login?.picture ?? null;
+
 // Requests
 
-async function request(path, { body, method, token = login?.token, keepalive } = {}) {
+/** `body` is sent as JSON, and `file` as it is. */
+async function request(
+  path,
+  { body, file, method, token = login?.token, keepalive } = {},
+) {
   const options = {
     method: method ?? (body ? "POST" : "GET"),
     headers: {},
     signal: AbortSignal.timeout(TIMEOUT_MS),
     keepalive,
+    cache: "no-store", // after logout, no answer stays in the browser
   };
   if (body) {
     options.headers["Content-Type"] = "application/json";
     options.body = JSON.stringify(body);
   }
+  if (file) options.body = file; // fetch takes the Content-Type from the blob
   if (token) options.headers.Authorization = `Bearer ${token}`;
   let response, data;
   try {
@@ -79,14 +90,31 @@ export const readRun = (id) => request(runPath(id));
 export const choose = (id, turn, option) =>
   request(`${runPath(id)}/choices`, { body: { turn, option } });
 
+// The profile. Every answer is the whole profile, and holds the picture for the menu.
+
+async function profileRequest(path, options) {
+  const profile = await request(`/profile${path}`, options);
+  if (login) setLogin({ ...login, picture: profile.picture });
+  return profile;
+}
+
+/** `id` is null for no medal, and for no picture. */
+export const profile = () => profileRequest("");
+export const setMedal = (id) =>
+  profileRequest("/medal", { method: "PUT", body: { medal: id } });
+export const setPicture = (id) =>
+  profileRequest("/picture", { method: "PUT", body: { picture: id } });
+export const upload = (blob) => profileRequest("/upload", { method: "PUT", file: blob });
+export const removeUpload = () => profileRequest("/upload", { method: "DELETE" });
+
 /** Creates the account. It does not log in. */
 export const register = (username, password) =>
   request("/register", { body: { username, password } });
 
 export async function logIn(name, password) {
   const body = { username: name, password };
-  const { token, username } = await request("/login", { body });
-  setLogin({ token, username });
+  const { token, username, picture } = await request("/login", { body });
+  setLogin({ token, username, picture });
 }
 
 /** Clears the tab first, then tells the server. False if the server may not know. */

@@ -11,6 +11,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import auth
+from app.api.pictures import PICTURES
+from app.game import MEDALS
 from app.main import app
 from app.web import STATIC
 
@@ -42,6 +44,7 @@ TOKEN = re.compile(r"Authorization|incident-command-login")
 FORBIDDEN = re.compile(
     r"localStorage|minLength|maxLength|\bconsole\s*\.", re.IGNORECASE
 )
+ACTIVE_SVG = re.compile(r"<script|<foreignObject|href|\bon\w+\s*=", re.IGNORECASE)
 SOURCES = sorted(p for p in STATIC.rglob("*") if p.suffix in LINKS)
 SCRIPTS = [p for p in SOURCES if p.suffix == ".js"]
 
@@ -113,6 +116,35 @@ def test_python_files_are_not_served(client, url):
     assert not list(STATIC.rglob("*.py"))
 
 
+def test_every_medal_and_picture_has_a_drawing(client):
+    medals = {"hidden", *(medal.id for medal in MEDALS)}
+    drawings = {f"medals/{id}.svg" for id in medals}
+    drawings |= {f"pictures/{id}.svg" for id, _name in PICTURES}
+    files = {p.relative_to(STATIC).as_posix() for p in STATIC.glob("*/*.svg")}
+    assert files == drawings
+    for name in drawings:
+        response = client.get(f"/static/{name}")
+        assert response.status_code == 200, name
+        assert response.headers["content-type"] == "image/svg+xml", name
+        assert not ACTIVE_SVG.search(response.text), name
+
+
+@pytest.mark.parametrize(
+    "bad",
+    ["<script>", '<a href="x">', '<use xlink:href="#x"/>', '<svg onload="x">'],
+)
+def test_active_drawings_are_caught(bad):
+    assert ACTIVE_SVG.search(bad)
+
+
+def test_the_browser_files_do_not_name_the_secret_medal():
+    [secret] = [medal for medal in MEDALS if medal.secret]
+    for path in STATIC.rglob("*"):
+        if path.suffix in {".js", ".css", ".html", ".svg"}:
+            text = path.read_text(encoding="utf-8")
+            assert "fired" not in text and secret.rule not in text, path.name
+
+
 def has_outside_url(text: str) -> bool:
     return bool(OUTSIDE_URL.search(text.replace(SVG_NAMESPACE, '""')))
 
@@ -179,6 +211,12 @@ def test_browser_rules_match_the_server():
 def test_only_api_js_knows_the_token():
     knows = {p.name for p in SCRIPTS if TOKEN.search(p.read_text(encoding="utf-8"))}
     assert knows == {"api.js"}
+
+
+def test_the_browser_caches_no_api_answer():
+    script = (STATIC / "api.js").read_text(encoding="utf-8")
+    assert script.count("await fetch(") == 1  # every request goes through one function
+    assert 'cache: "no-store"' in script
 
 
 @pytest.mark.parametrize("path", SCRIPTS, ids=lambda p: p.name)

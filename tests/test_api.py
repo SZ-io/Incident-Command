@@ -362,6 +362,8 @@ def test_no_effects_and_no_early_lessons(client, path):
 def test_check_8_same_path_same_result(client):
     first, second = play(client, "AAC")[-1], play(client, "AAC")[-1]
     assert first["id"] != second["id"]
+    # Only the first of them can earn a medal.
+    assert first["result"].pop("medals") and not second["result"].pop("medals")
     assert first | {"id": None} == second | {"id": None}
 
 

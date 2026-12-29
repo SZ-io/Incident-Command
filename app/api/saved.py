@@ -1,5 +1,6 @@
 """Finished runs and their records in the database (runs spec)."""
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from app.db import Run as SavedRun
@@ -7,8 +8,11 @@ from app.db import Session, save_run
 from app.game import ChoiceRejected, Meters, Run, rank, score
 from app.stories import Story
 
+from .medals import Standings, medal_name
+from .pictures import picture_view
 from .schemas import (
     LeaderboardEntry,
+    MedalName,
     Result,
     RunView,
     SavedRunSummary,
@@ -53,7 +57,9 @@ def saved_summary(record: SavedRun, story: Story | None) -> SavedRunSummary:
     )
 
 
-def saved_view(record: SavedRun, story: Story | None) -> RunView:
+def saved_view(
+    record: SavedRun, story: Story | None, medals: Sequence[MedalName]
+) -> RunView:
     """The result comes from the record. Only the lessons come from the story."""
     replayed = replay(record, story) if story else None
     return RunView(
@@ -67,13 +73,19 @@ def saved_view(record: SavedRun, story: Story | None) -> RunView:
         result=Result(
             score=record.score,
             rank=record.rank,
+            medals=list(medals),
             debrief=debrief_view(replayed) if replayed else None,
         ),
     )
 
 
-def leaderboard_entry(row, story: Story | None, user_id: int) -> LeaderboardEntry:
-    """Built field by field, so nothing else about another user's run is sent."""
+def leaderboard_entry(
+    row, story: Story | None, user_id: int, standings: Standings
+) -> LeaderboardEntry:
+    """Built field by field, so nothing else about another user's run is sent.
+
+    `user_id` and `standings` are of the user who asks: a secret medal stays secret.
+    """
     return LeaderboardEntry(
         username=row.username,
         score=row.score,
@@ -81,6 +93,8 @@ def leaderboard_entry(row, story: Story | None, user_id: int) -> LeaderboardEntr
         mode=row.mode,
         story=story_name(row, story),
         you=row.user_id == user_id,
+        picture=picture_view(row.picture, row.upload_key),
+        medal=medal_name(row.medal, standings),
     )
 
 

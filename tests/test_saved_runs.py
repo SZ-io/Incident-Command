@@ -338,7 +338,7 @@ def test_story_with_other_effects(client, dana):
     with restarted() as new_client:
         app.state.stories = {STORY.id: other}
         opened = read(new_client, dana, run["id"]).json()
-    assert opened == run | {"result": {"score": 90, "rank": "S", "debrief": None}}
+    assert opened == run | {"result": run["result"] | {"debrief": None}}
 
 
 def test_removed_story(client, dana):
@@ -350,7 +350,7 @@ def test_removed_story(client, dana):
     no_title = {"id": STORY.id, "title": None}
     assert opened == run | {
         "story": no_title,
-        "result": {"score": 90, "rank": "S", "debrief": None},
+        "result": run["result"] | {"debrief": None},
     }
     assert (entry["story"], entry["score"]) == (no_title, 90)
 
@@ -395,7 +395,19 @@ def test_saved_live_run(client, dana, database):
         "path": "CBA",
         "meters": {"uptime": 80, "exposure": 20, "evidence": 70, "speed": 70},
         "turn": None,
-        "result": {"score": 75, "rank": "A", "debrief": None},
+        "result": {
+            "score": 75,
+            "rank": "A",
+            "medals": [
+                {
+                    "id": "first",
+                    "name": "First response",
+                    "url": "/static/medals/first.svg",
+                },
+                {"id": "good", "name": "Good call", "url": "/static/medals/good.svg"},
+            ],
+            "debrief": None,
+        },
     }
     [entry] = my_runs(client, dana)
     assert (entry["mode"], entry["story"]) == ("live", nothing)

@@ -1,5 +1,5 @@
 // Builds each screen from data. Every text goes through el(), which uses textContent.
-// Buttons carry data-act (and data-option, data-story, data-run or data-mode); app.js
+// Buttons carry data-act (and data-option, data-story, data-run, data-mode or data-id); app.js
 // handles the clicks.
 
 const METERS = {
@@ -22,6 +22,7 @@ const MENU = [
   { act: "game", icon: "play", text: "Play" },
   { act: "runs", icon: "clock", text: "My runs" },
   { act: "leaderboard", icon: "trophy", text: "Leaderboard" },
+  { act: "profile", icon: "person", text: "Profile" },
 ];
 
 const SVG = "http://www.w3.org/2000/svg"; // a name, not an address: nothing is loaded
@@ -108,8 +109,25 @@ function namedButton(className, act, name, ...children) {
   return node;
 }
 
+/** A picture. Leave out `alt` if its name stands beside it. */
+function image(className, url, alt = "") {
+  const node = el("img", className);
+  node.src = url;
+  node.alt = alt;
+  return node;
+}
+
+/** The player's picture. Without one, or if it cannot be loaded, the first letter. */
+function avatar(username, picture) {
+  const letter = decoration("span", username[0].toUpperCase());
+  if (!picture) return el("span", "avatar", letter);
+  const face = image("", picture.url, `Picture: ${picture.name}`);
+  face.addEventListener("error", () => face.replaceWith(letter));
+  return el("span", "avatar", face);
+}
+
 /** Above every screen of a logged-in player. `page` is the `act` of the open page. */
-function menu(username, page = "game", disabled = false) {
+function menu(username, picture, page = "game", disabled = false) {
   const pages = MENU.map((item) => {
     const words = el("span", "text", item.text);
     const node = namedButton("tab", item.act, item.text, icon(item.icon), words);
@@ -126,7 +144,7 @@ function menu(username, page = "game", disabled = false) {
     "menu",
     hidden(el("span", "logo", brand(), words)),
     el("div", "pages", ...pages),
-    el("div", "user", hidden(el("span", "avatar", username[0].toUpperCase())), name, logOut),
+    el("div", "user", avatar(username, picture), name, logOut),
   );
   bar.ariaLabel = "Main";
   return bar;
@@ -606,6 +624,19 @@ function lessons(debrief, mode) {
   );
 }
 
+/** The medals that this run was the first to earn, or null for none. */
+function wonMedals(medals) {
+  if (!medals.length) return null;
+  const entry = ({ name, url }) =>
+    el(
+      "li",
+      "",
+      image("", url),
+      el("div", "", el("span", "", "Medal earned"), el("b", "", name)),
+    );
+  return el("ul", "won", ...medals.map(entry));
+}
+
 /** `start` is the starting meters, or null if this tab does not know them. */
 export function debrief(run, start, message) {
   const { result } = run;
@@ -615,6 +646,7 @@ export function debrief(run, start, message) {
       topBar(run.mode, "INCIDENT CLOSED", "POST-INCIDENT DEBRIEF"),
       runMessage(message, run),
       scoreHead(result.rank, focusTarget(scoreHeading(result)), start),
+      wonMedals(result.medals),
       results(run.meters, start),
       lessons(result.debrief, run.mode),
       pathLine(run.path),
@@ -629,8 +661,11 @@ export function debrief(run, start, message) {
 }
 
 /** What the status line reads out: the rank box comes before the focused heading. */
-export const spokenResult = ({ result }) =>
-  `Incident closed. Score ${result.score}, rank ${result.rank}.`;
+export function spokenResult({ result }) {
+  const spoken = `Incident closed. Score ${result.score}, rank ${result.rank}.`;
+  if (!result.medals.length) return spoken;
+  return `${spoken} Medal earned: ${result.medals.map(({ name }) => name).join(", ")}.`;
+}
 
 // My runs and one saved run
 
@@ -691,21 +726,37 @@ export function myRuns(runs) {
 
 const PODIUM = ["1st", "2nd", "3rd"];
 
-/** The username and what stands next to it. */
-const playerName = ({ username, you }) =>
-  el("div", "player", el("span", "", username), you ? el("span", "you", "You") : null);
+/** The displayed medal beside a username. */
+function pin({ name, url }) {
+  const node = image("pin", url, `Medal: ${name}`);
+  node.title = node.alt;
+  return node;
+}
+
+/** The username and what stands next to it. `face` is the avatar, or null. */
+const playerName = ({ username, medal, you }, face) =>
+  el(
+    "div",
+    "player",
+    face,
+    el("span", "", username),
+    medal && pin(medal),
+    you ? el("span", "you", "You") : null,
+  );
 
 /** One place. `isLarge` is for the first three, where the score comes first. */
 function placeEntry(entry, place, isLarge) {
   const score = el("span", "total", el("span", "sr", "Score "), `${entry.score}`);
-  const player = playerName(entry);
+  const face = avatar(entry.username, entry.picture);
   const title = el("span", "title", runTitle(entry));
   return el(
     "li",
     entry.you ? "me" : "",
     el("span", "place", place),
     rankBox(entry.rank),
-    ...(isLarge ? [score, player, title] : [player, title, score]),
+    ...(isLarge
+      ? [score, face, playerName(entry), title]
+      : [playerName(entry, face), title, score]),
     modeBadge(entry.mode),
   );
 }
@@ -750,6 +801,111 @@ export function leaderboard(entries) {
   };
 }
 
+// The profile
+
+const UPLOAD_TYPES = "image/png,image/jpeg,image/webp";
+
+const tick = (isChosen) => (isChosen ? hidden(el("span", "tick", "✓")) : null);
+
+/** A button that is chosen or not. `id` is what the server calls it. */
+function choice(className, act, id, isChosen, ...children) {
+  const node = button(className, act, { id }, ...children, tick(isChosen));
+  node.setAttribute("aria-pressed", String(isChosen));
+  return node;
+}
+
+function medalEntry(medal, shown) {
+  const { id, name, url, rule, earned, progress } = medal;
+  const goal = progress ? `${rule}: ${progress.done} of ${progress.goal}` : rule;
+  const parts = [image("", url), el("b", "", name), el("small", "", goal)];
+  const node = earned
+    ? choice("medal", "medal", id, id === shown?.id, ...parts)
+    : el("div", "medal locked", ...parts, el("span", "sr", "Not earned"));
+  return el("li", "", node);
+}
+
+function pictureEntry({ id, name, url }, used) {
+  const node = choice("pic", "picture", id, id === used?.id, image("", url));
+  node.ariaLabel = node.title = name;
+  return el("li", "", node);
+}
+
+const partHeading = (title, text) =>
+  el("div", "sub", el("h2", "", title), el("p", "dim", text));
+
+/** The picture, the name, the displayed medal and three numbers. */
+function profileHead({ username, picture, medal, runs, best_score: best, medals }, name) {
+  const stat = (label, value) =>
+    el("div", "", el("dt", "", label), el("dd", "", `${value}`)); // el() skips the number 0
+  const earned = medals.filter((medal) => medal.earned).length;
+  const shown = medal
+    ? [image("", medal.url), el("span", "", `Displaying: ${medal.name}`)]
+    : ["No medal displayed"];
+  return el(
+    "div",
+    "me1",
+    avatar(username, picture),
+    el("div", "", name, el("p", "shown", ...shown)),
+    el(
+      "dl",
+      "stats",
+      stat(runs === 1 ? "run" : "runs", runs),
+      stat("best score", best ?? "–"),
+      stat("medals", `${earned} / ${medals.length}`),
+    ),
+  );
+}
+
+/**
+ * `keep` is the control that keeps the focus after a change: "medal good",
+ * "picture robot" or "upload". `message` says why an upload was not accepted.
+ */
+export function profile(profile, { keep, message } = {}) {
+  const name = el("h2", "", profile.username);
+  const file = el("input", "sr");
+  Object.assign(file, { type: "file", accept: UPLOAD_TYPES });
+  const hasUpload = profile.pictures.some(({ id }) => id === "upload");
+  const choices = el(
+    "div",
+    "",
+    partHeading(
+      "Medals",
+      "Choose one to show on the leaderboard. Press it again to show none.",
+    ),
+    el("ul", "meds", ...profile.medals.map((medal) => medalEntry(medal, profile.medal))),
+    partHeading(
+      "Picture",
+      "Choose one, or upload your own. Press it again to show your first letter.",
+    ),
+    el("ul", "pics", ...profile.pictures.map((item) => pictureEntry(item, profile.picture))),
+    el(
+      "div",
+      "up",
+      el("label", "go upload", file, "Upload your own"),
+      hasUpload ? button("go alt", "removeUpload", {}, "Remove my upload") : null,
+      el("p", "", "PNG, JPEG or WebP, up to 10 MB. It is cropped to a square."),
+    ),
+  );
+  const [act, id] = keep?.split(" ") ?? [];
+  const kept =
+    keep === "upload"
+      ? file
+      : choices.querySelector(`[data-act="${act}"][data-id="${id}"]`);
+  if (kept) kept.dataset.focus = "";
+  else focusTarget(name);
+  return {
+    title: "Profile",
+    page: "profile",
+    stays: Boolean(kept),
+    content: [
+      topBar(null, "STANDBY", "INCIDENT COMMAND // PROFILE"),
+      message ? focusTarget(el("p", "say", message)) : null,
+      profileHead(profile, name),
+      choices,
+    ],
+  };
+}
+
 const backToRuns = () =>
   el("div", "acts", button("go", "runs", {}, "Back to My runs"));
 
@@ -763,6 +919,7 @@ export function savedRun(run) {
       topBar(run.mode, "INCIDENT CLOSED", "POST-INCIDENT DEBRIEF"),
       focusTarget(el("h2", "saved", runTitle(run))),
       scoreHead(result.rank, scoreHeading(result), null),
+      wonMedals(result.medals),
       results(run.meters, null),
       lessons(result.debrief, run.mode),
       pathLine(run.path),
@@ -828,12 +985,13 @@ export function offline(page) {
 
 /**
  * Put a screen on the page, under the menu if `username` is not null.
- * A message comes before the heading, so it gets the focus.
+ * A message comes before the heading, so it gets the focus. A screen that `stays` is
+ * a change of the one before it, so the page does not scroll.
  */
-export function show(game, screen, moveFocus, username) {
+export function show(game, screen, moveFocus, username, picture) {
   const win = el("div", screen.split ? "win split" : "win", ...screen.content);
   game.replaceChildren(win);
-  if (username) game.prepend(menu(username, screen.page, Boolean(screen.waits)));
+  if (username) game.prepend(menu(username, picture, screen.page, Boolean(screen.waits)));
   document.title = `${screen.title} - Incident Command`;
   for (const fill of win.querySelectorAll("[data-width]")) {
     fill.getBoundingClientRect(); // draw the old width first, so the bar moves
@@ -842,6 +1000,6 @@ export function show(game, screen, moveFocus, username) {
   if (moveFocus) {
     win.querySelector("[data-focus]").focus({ preventScroll: true });
     const { top } = win.getBoundingClientRect();
-    if (top < 0) scrollBy(0, top - 12);
+    if (top < 0 && !screen.stays) scrollBy(0, top - 12);
   }
 }

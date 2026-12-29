@@ -20,3 +20,17 @@ API keys and database URLs are never committed. They are kept in environment var
 - **Copied tabs:** "Duplicate tab" and "Reopen closed tab" can copy the login. Logging out ends the token for every copy, but a copy keeps its last screen until its next request.
 - **Logout without a server:** the tab deletes its token at once, but the token itself works until its 24 hours end. The page says so.
 - **Known limit: there is no limit on login attempts.** The slow hash and the limit of 4 slow guessing down, but do not stop it. This is decided again before deployment (#31).
+
+## Uploaded pictures
+
+- **Public address:** an uploaded picture is served without a login, at a random address that cannot be guessed ([ADR 0010](docs/adr/0010-public-addresses-for-uploaded-pictures.md)). Anyone who has the address can open it until the picture is replaced or removed. The leaderboard gives the addresses of its players to every logged-in user.
+- **What the server checks:** the size, at most 300 KB, and the first bytes, which must be those of a PNG, JPEG or WebP file. The type that the request claims is not used. The picture is served with the recognized type and `nosniff`, so a false picture cannot run as a page or a script.
+- **What the browser removes:** it draws the picture again before the upload, so notes in a photo, such as its location, are not sent. A program that calls the API directly can skip this.
+- **After logout** the browser keeps no copy, because the answer says `no-store`.
+- **Known limit: nobody checks what a picture shows.** To take one down, run this on the database. The page then shows the first letter of the username:
+
+  ```sql
+  DELETE FROM uploads WHERE user_id = (SELECT id FROM users WHERE lower(username) = lower('Dana'));
+  ```
+
+  The user can upload again. This is decided again before deployment (#31).

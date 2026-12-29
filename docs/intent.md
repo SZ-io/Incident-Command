@@ -22,7 +22,7 @@ Incident response means making quick decisions with no perfect answer: stopping 
 ## Scope
 
 - Registration, login, saved runs, "My runs" and a leaderboard with the best run of each player, top 20, for logged-in users
-- Achievements: medals that code awards from saved runs, a profile page, and one medal shown next to the username on the leaderboard
+- Medals that code awards from saved runs, a profile page with a picture, and one medal shown next to the username on the leaderboard
 - A store with fictional emblems and medals, bought with points from finished runs; no real money
 - Live AI runs with next-turn prefetch, one automatic retry, a retry button (at most 3 presses per turn, and 3 for the debrief) and an AI debrief
 - Offline mode, always available, with 2-3 stored stories, written with Claude Code at build time and checked by the validator
@@ -43,7 +43,7 @@ Incident response means making quick decisions with no perfect answer: stopping 
 
 ## Course requirements
 
-None of these is complete yet. Registration, login, private runs, saved runs, "My runs" and the leaderboard work in the API and the browser, and an offline run can be played there. "Where it is met" names the spec and the package.
+None of these is complete yet. Registration, login, private runs, saved runs, "My runs", the leaderboard, medals and the profile work in the API and the browser, and an offline run can be played there. "Where it is met" names the spec and the package.
 
 | Requirement | Where it is met | Proven by |
 |---|---|---|

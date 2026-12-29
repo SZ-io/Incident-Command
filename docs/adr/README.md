@@ -2,7 +2,7 @@
 
 One short file per important decision: context, decision, consequences. To change a decision, add a new record and mark the old one as replaced.
 
-0001 to 0007 were recorded on 2026-12-23, 0008 on 2026-12-28, and 0009 on 2026-12-29.
+0001 to 0007 were recorded on 2026-12-23, 0008 on 2026-12-28, and 0009 and 0010 on 2026-12-29.
 
 | # | Decision | In use now |
 |---|---|---|
@@ -15,3 +15,4 @@ One short file per important decision: context, decision, consequences. To chang
 | [0007](0007-runs-in-memory.md) | Runs in progress live in memory | Yes |
 | [0008](0008-browser-ui-without-a-build-step.md) | Browser UI without a build step | Yes |
 | [0009](0009-random-tokens-in-the-database.md) | Random login tokens, stored hashed in the database | Yes |
+| [0010](0010-public-addresses-for-uploaded-pictures.md) | Uploaded pictures at public random addresses | Yes |

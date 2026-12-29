@@ -5,22 +5,18 @@ These tests use a migrated SQLite file and real tokens.
 
 import json
 from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
-from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from helpers import new_login
-from sqlalchemy import select
+from helpers import finished, new_login, play
 from sqlalchemy.orm import Session
 
-from app.db import Run, User
+from app.db import User
 from app.main import app
 from app.stories import load_stories
 
 STORY = load_stories()["cicd-token-leak"]
 STORY_NAME = {"id": STORY.id, "title": STORY.title}
-NOON = datetime(2026, 1, 2, 12, 0, tzinfo=UTC)
 
 
 @pytest.fixture
@@ -39,44 +35,9 @@ def omer(client) -> dict[str, str]:
     return new_login(client, "Omer")
 
 
-def finished(database, username: str, score: int, minutes: int = 0, **changes) -> str:
-    """Save a run of this user in the database. Returns its ID."""
-    with Session(database) as session:
-        user = session.scalars(select(User).where(User.username == username)).one()
-        values = {
-            "id": uuid4(),
-            "user_id": user.id,
-            "path": "AAC",
-            "uptime": 95,
-            "exposure": 0,
-            "evidence": 95,
-            "speed": 70,
-            "score": score,
-            "rank": "S" if score >= 90 else "A" if score >= 75 else "B",
-            "mode": "offline",
-            "story_id": STORY.id,
-            "finished_at": NOON + timedelta(minutes=minutes),
-        }
-        run = Run(**(values | changes))
-        session.add(run)
-        session.commit()
-        return str(run.id)
-
-
 def leaderboard(client, headers) -> list[dict]:
     response = client.get("/api/leaderboard", headers=headers)
     assert response.status_code == 200
-    return response.json()
-
-
-def play(client, headers, path: str) -> dict:
-    """The last answer of a new run with these choices."""
-    response = client.post("/api/runs", json={"story_id": STORY.id}, headers=headers)
-    url = f"/api/runs/{response.json()['id']}/choices"
-    for turn, option in enumerate(path, start=1):
-        body = {"turn": turn, "option": option}
-        response = client.post(url, json=body, headers=headers)
-        assert response.status_code == 200
     return response.json()
 
 
@@ -102,6 +63,8 @@ def test_one_row_per_player_with_the_best_of_both_modes(client, dana, omer, data
             "mode": "offline",
             "story": STORY_NAME,
             "you": True,
+            "picture": None,
+            "medal": None,
         },
         {
             "username": "Omer",
@@ -110,6 +73,8 @@ def test_one_row_per_player_with_the_best_of_both_modes(client, dana, omer, data
             "mode": "offline",
             "story": STORY_NAME,
             "you": False,
+            "picture": None,
+            "medal": None,
         },
     ]
 
@@ -159,7 +124,16 @@ def test_nothing_gives_away_a_path(client, dana, omer, database):
     rows = leaderboard(client, omer)
     assert len(rows) == 2
     for row in rows:
-        assert set(row) == {"username", "score", "rank", "mode", "story", "you"}
+        assert set(row) == {
+            "username",
+            "score",
+            "rank",
+            "mode",
+            "story",
+            "you",
+            "picture",
+            "medal",
+        }
         assert set(row["story"]) == {"id", "title"}
     text = json.dumps(rows)
     lessons = [

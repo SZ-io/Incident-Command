@@ -1,6 +1,7 @@
 // The game flow: the page of the address, the login form, the saved run, clicks and keys.
 
 import * as api from "./api.js";
+import { prepare } from "./picture.js";
 import * as screens from "./screens.js";
 
 const SAVED = "incident-command";
@@ -17,10 +18,12 @@ const PASSWORD_MAX = 64;
 // The addresses besides the game. Any other hash is the game.
 const RUNS = "#my-runs";
 const LEADERBOARD = "#leaderboard";
+const PROFILE = "#profile";
 const ONE_RUN = /^#my-runs\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i;
 
 const LOGIN_ENDED = "Your login has ended. Log in again to continue.";
 const LOGGED_OUT = "You are logged out.";
+const NOT_ACCEPTED = "The server did not accept this picture. Choose another one.";
 
 const game = document.getElementById("game");
 const status = document.getElementById("status");
@@ -42,7 +45,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // Showing a screen
 
 function show(screen, { spoken = "", isError = false } = {}) {
-  screens.show(game, screen, isError || !firstScreen, api.username());
+  screens.show(game, screen, isError || !firstScreen, api.username(), api.picture());
   status.textContent = spoken;
   firstScreen = false;
   shownAt = performance.now();
@@ -181,7 +184,8 @@ async function choose(button) {
 
 const loadCurrent = () => (run ? loadRun() : loadPicker());
 
-// My runs, an opened run and the leaderboard. They never touch the run in progress or its saved copy.
+// My runs, an opened run, the leaderboard and the profile. They never touch the run in
+// progress or its saved copy.
 
 /** For a page that is not the game: a failed choice has nothing to do with it. */
 function showPageError(error, page) {
@@ -209,6 +213,43 @@ async function openSaved(id) {
   }
 }
 
+// Changes on the profile page. The page always shows the profile as the server sent it.
+
+const openProfile = (message) =>
+  openList("profile", api.profile, (profile) => screens.profile(profile, { message }));
+
+/** One change on the profile page. `keep` is the control that keeps the focus. */
+async function changeProfile(send, keep, spoken) {
+  try {
+    const profile = await send();
+    show(screens.profile(profile, { keep }), { spoken: spoken(profile) });
+  } catch (error) {
+    if (error.status === 409) await openProfile(); // it changed in another tab
+    else if (error.status === 413 || error.status === 415) await openProfile(NOT_ACCEPTED);
+    else showPageError(error, "profile");
+  }
+}
+
+/** The ID of a medal or picture button, or null if it was the chosen one. */
+const chosenId = (button) =>
+  button.getAttribute("aria-pressed") === "true" ? null : button.dataset.id;
+
+const spokenMedal = ({ medal }) =>
+  medal ? `Displaying ${medal.name}.` : "No medal displayed.";
+
+const spokenPicture = ({ picture }) =>
+  picture ? `Picture: ${picture.name}.` : "No picture. Your first letter is shown.";
+
+async function uploadPicture(file) {
+  let blob;
+  try {
+    blob = await prepare(file);
+  } catch (error) {
+    return openProfile(error.message);
+  }
+  return changeProfile(() => api.upload(blob), "upload", spokenPicture);
+}
+
 // The address decides which page is shown. Buttons only change the address.
 
 function loadPage() {
@@ -218,6 +259,7 @@ function loadPage() {
   if (location.hash === LEADERBOARD) {
     return openList("leaderboard", api.leaderboard, screens.leaderboard);
   }
+  if (location.hash === PROFILE) return openProfile();
   return loadCurrent();
 }
 
@@ -341,6 +383,21 @@ const actions = {
   retry: loadPage,
   runs: () => go(RUNS),
   leaderboard: () => go(LEADERBOARD),
+  profile: () => go(PROFILE),
+  medal: (button) =>
+    changeProfile(
+      () => api.setMedal(chosenId(button)),
+      `medal ${button.dataset.id}`,
+      spokenMedal,
+    ),
+  picture: (button) =>
+    changeProfile(
+      () => api.setPicture(chosenId(button)),
+      `picture ${button.dataset.id}`,
+      spokenPicture,
+    ),
+  removeUpload: () =>
+    changeProfile(api.removeUpload, "upload", () => "Your upload was removed."),
   open: (button) => go(`${RUNS}/${button.dataset.run}`),
   /** A finished run is left behind: it stays in My runs. */
   game: () => {
@@ -359,7 +416,8 @@ const actions = {
 // Input
 
 function disableButtons() {
-  for (const button of game.querySelectorAll("button")) button.disabled = true;
+  const controls = game.querySelectorAll("button, input[type=file]");
+  for (const control of controls) control.disabled = true;
 }
 
 /** Input is ignored until `action` is done. Then a changed address gets its page. */
@@ -395,6 +453,14 @@ game.addEventListener("click", (event) => {
   if (button) act(button);
 });
 
+// The one file input is "Upload your own". Closing its window without a file does nothing.
+game.addEventListener("change", (event) => {
+  const [file] = event.target.files ?? [];
+  if (!file || busy) return;
+  disableButtons();
+  whileBusy(() => uploadPicture(file));
+});
+
 game.addEventListener("submit", (event) => {
   event.preventDefault();
   // No pause after a new screen: a password manager can submit at once.
@@ -415,7 +481,7 @@ addEventListener("hashchange", () => {
 
 addEventListener("keydown", (event) => {
   if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-  if (event.target instanceof HTMLInputElement) return; // typing in the login form
+  if (event.target instanceof HTMLInputElement) return; // typing in a form
   const letter = letterOf(event);
   const button = letter && game.querySelector(`[data-option="${letter}"]:enabled`);
   if (button) act(button);
