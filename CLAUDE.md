@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Incident-Command is a 3-turn incident-response game (HIT course project): FastAPI and Postgres, with login and a leaderboard.
-Status: M0 and M1 (offline game) are done and verified (`docs/verification`); M2 is in progress: #16 (register and login), #17 (saved runs and My runs) and #19 (login UI) are done. `GET /health`, the database (`app/db`), the turn validator, run rules and scoring (`app/game`), the offline stories (`app/stories`: the loader and one story), accounts and login tokens (`app/auth`), the game API with saved runs (`app/api`) and the browser UI (`app/web`: login, story picker, loading screen, war room, debrief, My runs and an opened saved run) work; the other packages below are empty. CI runs tests, lint, a secret scan and spec validation. Every run route needs a login token, so the database must be migrated before running. A finished run is saved in the database before the player sees the result. Runs in progress live in memory, so run one server process (`docs/adr/0007-runs-in-memory.md`).
+Status: M0 and M1 (offline game) are done and verified (`docs/verification`); M2 is in progress: #16 (register and login), #17 (saved runs and My runs), #18 (leaderboard and menu) and #19 (login UI) are done. `GET /health`, the database (`app/db`), the turn validator, run rules and scoring (`app/game`), the offline stories (`app/stories`: the loader and one story), accounts and login tokens (`app/auth`), the game API with saved runs and the leaderboard (`app/api`) and the browser UI (`app/web`: login, story picker, loading screen, war room, debrief, My runs, an opened saved run, the leaderboard and the menu) work; the other packages below are empty. CI runs tests, lint, a secret scan and spec validation. Every run route needs a login token, so the database must be migrated before running. A finished run is saved in the database before the player sees the result. Runs in progress live in memory, so run one server process (`docs/adr/0007-runs-in-memory.md`).
 
 ## Design constraints
 
@@ -44,7 +44,7 @@ Import rules (the first four are enforced by `tests/test_architecture.py`):
 ## Review focus
 
 - Password hashing and token expiry
-- Users see only their own runs: every run query is filtered by user
+- Users see only their own runs: every run query is filtered by user, except the leaderboard, which never returns a path, run ID or user ID
 - The API key never reaches the browser; AI text is escaped in the UI
 - Per-user live-run limit
 - Validator and scoring match the OpenSpec scenarios

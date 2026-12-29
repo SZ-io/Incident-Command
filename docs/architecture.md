@@ -7,10 +7,10 @@ What exists now. Planned work is in [roadmap.md](roadmap.md); exact behaviour is
 | Path | Contents now |
 |---|---|
 | `app/main.py` | The FastAPI app: loads the stories and creates the run store at startup, adds the routes of `app/api` and `app/web` and the app-wide 422 answer, serves the static files at `/static`, and has `GET /health` |
-| `app/api` | The five game routes (`routes.py`), the three account routes and the login check (`accounts.py`), what they accept and return (`schemas.py`), the 422 answer (`errors.py`), the runs in memory (`store.py`), and saving a finished run and reading its record (`saved.py`) |
+| `app/api` | The six game routes (`routes.py`), the three account routes and the login check (`accounts.py`), what they accept and return (`schemas.py`), the 422 answer (`errors.py`), the runs in memory (`store.py`), and saving a finished run and reading its record (`saved.py`) |
 | `app/auth` | Password hashing (`passwords.py`), and registration, login, logout and tokens (`accounts.py`) |
 | `app/game` | The turn format (`turn.py`), the turn validator (`validator.py`), the meters, score and rank (`scoring.py`) and the rules of one run (`run.py`) |
-| `app/db` | Engine and session (`engine.py`), tables (`models.py`), the queries for users and tokens (`accounts.py`) and for finished runs (`runs.py`) and Alembic migrations |
+| `app/db` | Engine and session (`engine.py`), tables (`models.py`), the queries for users and tokens (`accounts.py`) and for finished runs and the leaderboard (`runs.py`) and Alembic migrations |
 | `app/stories` | The offline story loader (`loader.py`), which checks every turn with the validator from `app/game`, and one story, `cicd-token-leak.json` |
 | `app/web` | The browser UI: `GET /` with its security headers (`routes.py`), and the page, styles, scripts and fonts (`static/`) |
 | `app/llm`, `app/prompts` | Empty |
@@ -67,15 +67,15 @@ Reading a run tries, in this order: a finished run in memory, the record in the 
 The browser UI is plain JavaScript without a build step ([ADR 0008](adr/0008-browser-ui-without-a-build-step.md)). It uses the same API routes as any other client:
 
 - `api.js` is the only script that sends requests, and the only one that knows the token. It keeps the token and the username in `sessionStorage`, sends the token as `Authorization: Bearer`, and deletes both on logout or when the server refuses the token (401).
-- `screens.js` builds each screen from the API's answer, as plain text.
-- `app.js` decides from the address which page is shown: the game (`/`), My runs (`/#my-runs`) or one saved run (`/#my-runs/<run ID>`). Buttons only change the address, so a refresh, Back and Forward work. An opened run never touches the run in progress.
+- `screens.js` builds each screen from the API's answer, as plain text, and the menu above it. Each screen names its menu item, and a new page is one line in `MENU`. Icons are drawn with DOM methods.
+- `app.js` decides from the address which page is shown: the game (`/`), My runs (`/#my-runs`), one saved run (`/#my-runs/<run ID>`) or the leaderboard (`/#leaderboard`). Buttons only change the address, so a refresh, Back and Forward work. These other pages never touch the run in progress. "Play" and "Back to the game" drop a finished run from the tab and open the story list.
 - `app.js` also handles the login form, clicks, keys and moves between screens. It has a copy of the username and password rules, and a test compares it with `app/auth`. It keeps four things in `sessionStorage`, so they survive a refresh: the current run, the run before the last choice (for the meter movement), the starting meters (for the total changes in the debrief) and the run's owner. After a login, a run of another user is deleted before anything is shown.
 
-[mockup/screens.html](mockup/screens.html) is the approved design: open it in a browser to see the look and texts. It has no login screen, account row or My runs, because they were added later. It is a reference, not part of the app.
+[mockup/screens.html](mockup/screens.html) is the approved design: open it in a browser to see the look and texts. It has no My runs, because it was added later. [mockup/leaderboard-menu-login.html](mockup/leaderboard-menu-login.html) is the approved design of the leaderboard, the menu and the login screen. Its Profile and Store are not built yet. Both files are references, not part of the app.
 
 Runs in progress live in the memory of one server process ([ADR 0007](adr/0007-runs-in-memory.md)). The database holds users, login tokens ([ADR 0009](adr/0009-random-tokens-in-the-database.md)) and finished runs.
 
-The packages for accounts import in one direction: `app/api` → `app/auth` → `app/db`. A new route that needs login takes the parameter `user: CurrentUser`. Every query that reads runs needs the user ID.
+The packages for accounts import in one direction: `app/api` → `app/auth` → `app/db`. A new route that needs login takes the parameter `user: CurrentUser`. Every query that reads runs needs the user ID. The one exception is `leaderboard()` in `app/db/runs.py`, which reads the best run of each player and selects no path and no run ID.
 
 ## Import rules
 

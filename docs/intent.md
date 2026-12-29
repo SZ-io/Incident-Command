@@ -21,7 +21,7 @@ Incident response means making quick decisions with no perfect answer: stopping 
 
 ## Scope
 
-- Registration, login, saved runs, "My runs" and a top-20 leaderboard of all finished runs, for logged-in users
+- Registration, login, saved runs, "My runs" and a leaderboard with the best run of each player, top 20, for logged-in users
 - Achievements: medals that code awards from saved runs, a profile page, and one medal shown next to the username on the leaderboard
 - A store with fictional emblems and medals, bought with points from finished runs; no real money
 - Live AI runs with next-turn prefetch, one automatic retry, a retry button (at most 3 presses per turn, and 3 for the debrief) and an AI debrief
@@ -43,7 +43,7 @@ Incident response means making quick decisions with no perfect answer: stopping 
 
 ## Course requirements
 
-None of these is complete yet. Registration, login, private runs, saved runs and "My runs" work in the API and the browser, and an offline run can be played there. The leaderboard (#18) does not exist yet. "Where it is met" names the spec and the package.
+None of these is complete yet. Registration, login, private runs, saved runs, "My runs" and the leaderboard work in the API and the browser, and an offline run can be played there. "Where it is met" names the spec and the package.
 
 | Requirement | Where it is met | Proven by |
 |---|---|---|
@@ -51,7 +51,7 @@ None of these is complete yet. Registration, login, private runs, saved runs and
 | API | FastAPI routes for accounts, runs and the leaderboard: all specs, `app/api` | Checks 1, 3, 4, 11 |
 | Login | Hashed passwords and expiring tokens: `accounts` spec, `app/auth` | Checks 1, 2, 3, 4 |
 | Runs per user | Each run belongs to one user, and "My runs" is private: `runs` spec, `app/db`, `app/api` | Checks 5, 6 |
-| Leaderboard | Sorted by score, highest first: `runs` spec, `app/db`, `app/api` | Check 7 |
+| Leaderboard | One row per player, sorted by score, highest first: `runs` spec, `app/db`, `app/api` | Check 7 |
 | Testable "done" | 12 numbered checks, each one scenario in a spec: `openspec/specs/`, `tests/` | Checks 1-12 pass |
 
 ## Conflicts between the design and the decisions

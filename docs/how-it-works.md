@@ -138,7 +138,7 @@ The token goes in a header: `Authorization: Bearer <token>`.
 
 ## Game API
 
-The API lets a logged-in player play an offline story from start to end. It has five routes. The story list is public, and the other four need a token:
+The API lets a logged-in player play an offline story from start to end. It has six routes. The story list is public, and the other five need a token:
 
 | Route | Send | Returns |
 |---|---|---|
@@ -147,8 +147,9 @@ The API lets a logged-in player play an offline story from start to end. It has 
 | `GET /api/runs` | | The user's finished runs, newest first |
 | `GET /api/runs/{run_id}` | | The run as it is now, or a saved run |
 | `POST /api/runs/{run_id}/choices` | `{"turn": 1, "option": "A"}` | The run after the choice |
+| `GET /api/leaderboard` | | The best run of each player, best first, at most 20 players |
 
-`POST /api/runs` and the last two return a run in the same form: its ID, mode, status, story, path, meters, `turn` and `result`. While the run is being played, `turn` holds the current turn and `result` is null. After the third choice, `turn` is null and `result` holds the score, the rank and the debrief: the lessons of the three chosen options, in turn order.
+`POST /api/runs`, `GET /api/runs/{run_id}` and `POST /api/runs/{run_id}/choices` return a run in the same form: its ID, mode, status, story, path, meters, `turn` and `result`. While the run is being played, `turn` holds the current turn and `result` is null. After the third choice, `turn` is null and `result` holds the score, the rank and the debrief: the lessons of the three chosen options, in turn order.
 
 - The meter changes of an option are never sent. Lessons are sent only in the debrief.
 - Exposure is sent as the raw meter, where lower is better.
@@ -181,6 +182,25 @@ The last response, with the lessons left out:
   "result": {"score": 90, "rank": "S", "debrief": {"lessons": [...]}}
 }
 ```
+
+### Leaderboard
+
+Each player with a finished run has one row: the run with the highest score, live or offline. If a player has that score several times, the run that finished first counts. The rows are sorted by score, and for equal scores the run that finished earlier comes first.
+
+`you` is true on the row of the user who asks. A row never holds the path, the run ID, the user ID or the lessons, because the path would give away the best choices.
+
+Example: Dana finished two runs, with 90 and then 58, and Omer one with 58. Dana gets:
+
+```text
+[
+  {"username": "Dana", "score": 90, "rank": "S", "mode": "offline",
+   "story": {"id": "cicd-token-leak", "title": "CI/CD token leak"}, "you": true},
+  {"username": "Omer", "score": 58, "rank": "C", "mode": "offline",
+   "story": {"id": "cicd-token-leak", "title": "CI/CD token leak"}, "you": false}
+]
+```
+
+If nobody has finished a run, the answer is `[]`. As in My runs, a live run has no story ID or title, and a removed story has no title.
 
 ### When a request is rejected
 
@@ -226,7 +246,7 @@ Start the server, open `http://127.0.0.1:8000/` and log in or create an account.
 
 ### Login screen
 
-The page opens on "Log in". "Create an account" switches to registration and keeps the username. After registering, the player is logged in without typing anything again.
+The page opens on "Log in". It has two tabs, "Log in" and "Create account". Changing the tab keeps the username, and pressing the open tab does nothing. The name of the game stands beside the form, and above it on a phone. After registering, the player is logged in without typing anything again.
 
 - The browser checks the username and password rules before it sends a registration. The server checks them again.
 - Spaces around the username are removed. The password is never changed.
@@ -244,9 +264,19 @@ The page opens on "Log in". "Create an account" switches to registration and kee
 | "The server had a problem. Try again." | Any other answer, for example when the database was not migrated |
 | "Your account was created. Log in to continue." | The registration worked, but the login after it did not. Both fields are filled in |
 
-### Account row and logging out
+### Menu and logging out
 
-"My runs", the username and "Log out" are above every screen of a logged-in player. "My runs" and "Log out" are disabled while a request is on its way.
+The menu is above every screen of a logged-in player: "Play", "My runs", "Leaderboard", a badge with the first letter of the username, the username and the log out button. The open page is marked. An opened saved run counts as "My runs". On a phone, only the icons and the badge are shown. The whole menu is disabled while a request is on its way.
+
+"Play" and "Back to the game" do the same:
+
+| The run in this tab | They show |
+|---|---|
+| In progress | The same turn, with the last meter movement and the "You chose" line |
+| Finished | The story list. The tab forgets the run, and the result stays in My runs |
+| None | The story list |
+
+A refresh or the browser's Back button still shows the debrief, as long as neither button was pressed. If the reply to the third choice was lost, "Play" shows the debrief first, so the player always sees the result.
 
 Logging out has no confirm step. It deletes the login and the run from the tab at once, shows "You are logged out.", and tells the server. A run in progress cannot be opened again, but finished runs stay in My runs. The address goes back to the game, so the next user starts at the story list, and the Back button shows nothing of the last user. If the server does not answer, the message becomes "You are logged out in this tab. The server could not be reached, so this login ends by itself within 24 hours."
 
@@ -255,7 +285,7 @@ Logging out has no confirm step. It deletes the login and the run from the tab a
 The login belongs to one browser tab. A refresh keeps it, and a new empty tab needs a new login. It ends after 24 hours, or when the player logs out in a copy of the tab. The browser notices at the next request that needs a login, and shows "Your login has ended. Log in again to continue." After a choice, it adds "That choice was not counted."
 
 - **The same user logs in:** the same page comes back. No start or choice is repeated.
-- **Another user logs in:** the last user's run is deleted from the tab. The game shows the story list, and My runs shows the new user's own runs.
+- **Another user logs in:** the last user's run is deleted from the tab. The game shows the story list, My runs shows the new user's own runs, and the leaderboard has "You" on the new user's place.
 
 Example: Dana is in turn 2 of `cicd-token-leak` after picking A, and the login has ended. Dana picks B and gets the login screen. After logging in, Dana is in turn 2 again with path A, and can choose again. If Omer logs in instead, Omer sees the story list and nothing of Dana's run.
 
@@ -291,7 +321,7 @@ The page remembers the starting meters from the first reply of the run. If a tab
 
 "My runs" lists the player's finished runs, newest first, each with its rank, score, story, mode, path and finish time in the time zone of the computer. Without any, it says "You have no finished runs yet. Finish a run and it appears here."
 
-"Open" shows a saved run: the debrief, without the + and − and without "Play again". Its only button is "Back to My runs". Looking at old runs never changes a run in progress: "Back to the game" returns to the same turn.
+"Open" shows a saved run: the debrief, without the + and − and without "Play again". Its only button is "Back to My runs". Looking at old runs never changes a run in progress: "Back to the game" returns to the same turn. After a finished run it opens the story list.
 
 | The run | My runs shows | In place of the lessons |
 |---|---|---|
@@ -302,6 +332,16 @@ The page remembers the starting meters from the first reply of the run. If a tab
 
 Example: Dana finishes `cicd-token-leak` with path A, A, C on 29 Dec 2026 at 12:05 UTC. In Israel, My runs shows S, 90 / 100, "CI/CD token leak" and 29 Dec 2026, 14:05. After a server restart, "Open" still shows the same score, path and three lessons.
 
+### Leaderboard page
+
+The leaderboard shows the best run of each player, at most 20 players. The first three places are large, with place 1 in the middle, and the others are rows. Each place has the rank, score, username, story and mode. The player's own place has the word "You".
+
+- As in My runs, a live run is "Live incident", and a removed story is shown by its ID.
+- Without any finished run, it says "No finished runs yet. Finish one and take first place."
+- Opening it never changes a run in progress.
+
+Example: Noa has 90 and is 1st, and Dana has 58 and is 2nd. Dana finishes a run with 90. Dana's place now shows 90, but Dana is still 2nd, because Noa finished first.
+
 ### Addresses
 
 | Address | Page |
@@ -309,6 +349,7 @@ Example: Dana finishes `cicd-token-leak` with path A, A, C on 29 Dec 2026 at 12:
 | `/`, or any other hash | The game: the current run, or the story list |
 | `/#my-runs` | My runs |
 | `/#my-runs/<run ID>` | One saved run |
+| `/#leaderboard` | The leaderboard |
 
 Back and Forward move between these pages. If the address changes while a request is on its way, the new page appears after the reply, and a choice still counts once.
 
@@ -335,6 +376,7 @@ While the player is logged in, a refresh in the same browser tab brings back the
 | Accounts | `app/auth`, `app/api/accounts.py`, `app/api/errors.py`, `app/db/accounts.py` | `tests/test_auth.py` | `openspec/specs/accounts/spec.md` |
 | Game API | `app/api/routes.py`, `app/api/schemas.py`, `app/api/store.py` | `tests/test_api.py`; who may play: `tests/test_auth.py` | `openspec/specs/game/spec.md`, `openspec/specs/runs/spec.md` |
 | Saved runs | `app/api/saved.py`, `app/db/runs.py` | `tests/test_saved_runs.py`, `tests/test_db.py` | `openspec/specs/runs/spec.md`, `openspec/specs/game/spec.md` |
+| Leaderboard | `app/api/routes.py`, `app/api/saved.py`, `app/db/runs.py` | `tests/test_leaderboard.py`, `tests/test_db.py` | `openspec/specs/runs/spec.md` |
 | Browser screens | `app/web/routes.py`, `app/web/static` | `tests/test_web.py` (page, files and login rules only) | `openspec/specs/game/spec.md`, `openspec/specs/accounts/spec.md`, `openspec/specs/runs/spec.md` |
 
 The story loader uses the turn validator, and the API uses the stories, the run rules and the scoring. The validator, run rules and scoring are meant for both AI turns and offline stories.
