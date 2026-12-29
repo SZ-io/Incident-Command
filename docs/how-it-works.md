@@ -1,6 +1,6 @@
 # How it works
 
-This page covers the parts that exist so far: the turn validator, the scoring, the offline stories, accounts, the game API and the browser screens.
+This page covers the parts that exist so far: the turn validator, the scoring, the offline stories, accounts, the game API, medals, the profile and the browser screens.
 
 ## Turn validator
 
@@ -110,7 +110,7 @@ A player registers, logs in and gets a token. Every request about a run must car
 | Route | Send | Returns |
 |---|---|---|
 | `POST /api/register` | `{"username": "Dana", "password": "correct-horse"}` | 201 and the username. It does not log in |
-| `POST /api/login` | The same two fields | A token, the username as typed at registration, and `expires_at` (UTC) |
+| `POST /api/login` | The same two fields | A token, the username as typed at registration, the picture or null, and `expires_at` (UTC) |
 | `POST /api/logout` | The token | 204, and the token stops working at once |
 
 The token goes in a header: `Authorization: Bearer <token>`.
@@ -149,7 +149,7 @@ The API lets a logged-in player play an offline story from start to end. It has 
 | `POST /api/runs/{run_id}/choices` | `{"turn": 1, "option": "A"}` | The run after the choice |
 | `GET /api/leaderboard` | | The best run of each player, best first, at most 20 players |
 
-`POST /api/runs`, `GET /api/runs/{run_id}` and `POST /api/runs/{run_id}/choices` return a run in the same form: its ID, mode, status, story, path, meters, `turn` and `result`. While the run is being played, `turn` holds the current turn and `result` is null. After the third choice, `turn` is null and `result` holds the score, the rank and the debrief: the lessons of the three chosen options, in turn order.
+`POST /api/runs`, `GET /api/runs/{run_id}` and `POST /api/runs/{run_id}/choices` return a run in the same form: its ID, mode, status, story, path, meters, `turn` and `result`. While the run is being played, `turn` holds the current turn and `result` is null. After the third choice, `turn` is null and `result` holds the score, the rank, the [medals](#medals) that this run was the first to earn, and the debrief: the lessons of the three chosen options, in turn order.
 
 - The meter changes of an option are never sent. Lessons are sent only in the debrief.
 - Exposure is sent as the raw meter, where lower is better.
@@ -179,7 +179,7 @@ The last response, with the lessons left out:
   "path": "AAC",
   "meters": {"uptime": 95, "exposure": 0, "evidence": 95, "speed": 70},
   "turn": null,
-  "result": {"score": 90, "rank": "S", "debrief": {"lessons": [...]}}
+  "result": {"score": 90, "rank": "S", "medals": [...], "debrief": {"lessons": [...]}}
 }
 ```
 
@@ -187,16 +187,19 @@ The last response, with the lessons left out:
 
 Each player with a finished run has one row: the run with the highest score, live or offline. If a player has that score several times, the run that finished first counts. The rows are sorted by score, and for equal scores the run that finished earlier comes first.
 
-`you` is true on the row of the user who asks. A row never holds the path, the run ID, the user ID or the lessons, because the path would give away the best choices.
+`you` is true on the row of the user who asks. `picture` and `medal` are the player's picture and displayed medal, or null; an uploaded picture is sent only as its address. A row never holds the path, the run ID, the user ID or the lessons, because the path would give away the best choices.
 
-Example: Dana finished two runs, with 90 and then 58, and Omer one with 58. Dana gets:
+Example: Dana finished two runs, with 90 and then 58, uses the picture Robot and displays Good call. Omer finished one with 58 and chose nothing. Dana gets:
 
 ```text
 [
   {"username": "Dana", "score": 90, "rank": "S", "mode": "offline",
-   "story": {"id": "cicd-token-leak", "title": "CI/CD token leak"}, "you": true},
+   "story": {"id": "cicd-token-leak", "title": "CI/CD token leak"}, "you": true,
+   "picture": {"id": "robot", "name": "Robot", "url": "/static/pictures/robot.svg"},
+   "medal": {"id": "good", "name": "Good call", "url": "/static/medals/good.svg"}},
   {"username": "Omer", "score": 58, "rank": "C", "mode": "offline",
-   "story": {"id": "cicd-token-leak", "title": "CI/CD token leak"}, "you": false}
+   "story": {"id": "cicd-token-leak", "title": "CI/CD token leak"}, "you": false,
+   "picture": null, "medal": null}
 ]
 ```
 
@@ -204,7 +207,7 @@ If nobody has finished a run, the answer is `[]`. As in My runs, a live run has 
 
 ### When a request is rejected
 
-A rejected request never changes a run. These are the answers of the account routes and the game routes:
+A rejected request never changes a run. These are the answers of the account routes and the game routes. Those of the profile are in [Profile API](#profile-api):
 
 | Status | Reason |
 |---|---|
@@ -232,6 +235,71 @@ A finished run is saved in the database, before the player sees the result. So i
 The score, rank, meters and path always come from the record. The lessons are not saved. They come from the story: the saved path is played again, and if it gives other meters than the record, or the story is gone, the lessons are left out.
 
 The stories are loaded once, when the app starts. If any story is bad, the app does not start.
+
+## Medals
+
+A medal is earned by a finished run and stays earned. Code works the medals out from the user's saved runs each time they are needed, so runs from before the medals existed count, and nothing about them is stored. The AI never awards one.
+
+| Medal | Rule | Not yet | Earned |
+|---|---|---|---|
+| First response | Finish your first run | No finished run | Any result |
+| Good call | Finish with rank A or S | Score 74, rank B | Score 75, rank A |
+| Perfect command | Finish with rank S | Score 89, rank A | Score 90, rank S |
+| Always online | End with uptime 95 or more | Uptime 94 | Uptime 95 |
+| Evidence keeper | End with evidence 95 or more | Evidence 94 | Evidence 95 |
+| Locked down | End with exposure 0 | Exposure 1 | Exposure 0 |
+| Rapid response | End with speed 90 or more | Speed 89 | Speed 90 |
+| Explorer | Finish 10 different paths | 9 paths | 10 paths |
+| You're fired (secret) | Finish with rank C | Score 60, rank B | Score 59, rank C |
+
+- The meters are the final ones, and exposure is the raw meter.
+- **Explorer** counts each path of each offline story once. The same letters in two stories are two paths. A live run does not count for it, but counts for every other medal.
+- **A medal belongs to the first run that completed its rule.** Only the result of that run lists it in `medals`, also when the run is opened later.
+- **The secret medal** is sent as "???" with "A secret. Find it yourself." until the user has earned it, also when another player displays it on the leaderboard.
+
+Example: a player's first three runs of `cicd-token-leak`.
+
+| Run | Result | Medals in the result |
+|---|---|---|
+| A, A, C | 90, rank S; uptime 95, exposure 0, evidence 95, speed 70 | First response, Good call, Perfect command, Always online, Evidence keeper, Locked down |
+| A, A, B | 83, rank A | Rapid response |
+| A, B, B | 58, rank C | You're fired |
+
+After them, Explorer shows 3 of 10.
+
+A new medal is one entry in `MEDALS` in `app/game/medals.py`, and one drawing in `app/web/static/medals`.
+
+## Profile API
+
+Each route needs a token and reaches only the profile of that user. The last one is public.
+
+| Route | Send | Returns |
+|---|---|---|
+| `GET /api/profile` | | The profile |
+| `PUT /api/profile/medal` | `{"medal": "good"}`, or null for none | The profile |
+| `PUT /api/profile/picture` | `{"picture": "robot"}`, `"upload"`, or null for none | The profile |
+| `PUT /api/profile/upload` | The picture itself as the body | The profile. The upload replaces the last one and is used at once |
+| `DELETE /api/profile/upload` | | The profile, also if there was no upload |
+| `GET /api/pictures/{key}` | No token | The uploaded picture |
+
+The profile holds the username, the number of finished runs, the best score (null without runs), the displayed medal, the picture, all medals with their rules, and the pictures this user can choose: eight ready-made ones, and the upload if there is one.
+
+- Only an earned medal can be displayed.
+- Choosing another picture keeps the upload. Removing the upload clears the picture only if the upload was in use.
+- An upload is at most 300 KB (307,200 bytes), and its first bytes must be those of a PNG, JPEG or WebP file. The `Content-Type` of the request is not used.
+- Each upload gets a new random address, and the last address stops working. The reasons for a public address are in [ADR 0010](adr/0010-public-addresses-for-uploaded-pictures.md).
+
+A rejected request changes nothing:
+
+| Status | `detail` | Reason |
+|---|---|---|
+| 401 | `not logged in` | As for the other routes. It comes before the checks of an upload |
+| 404 | `picture not found` | No upload has this address, or not any more |
+| 409 | `you have not earned this medal` | Also for a medal that does not exist, so the answer gives nothing away |
+| 409 | `you cannot choose this picture` | The picture does not exist, or there is no upload |
+| 413 | `the picture is larger than 300 KB` | The server stops reading there |
+| 415 | `the picture must be PNG, JPEG or WebP` | Also for an empty upload |
+| 422 | A list, as above | The field is missing, has another type, or there is an extra field |
 
 ## Browser screens
 
@@ -266,7 +334,7 @@ The page opens on "Log in". It has two tabs, "Log in" and "Create account". Chan
 
 ### Menu and logging out
 
-The menu is above every screen of a logged-in player: "Play", "My runs", "Leaderboard", a badge with the first letter of the username, the username and the log out button. The open page is marked. An opened saved run counts as "My runs". On a phone, only the icons and the badge are shown. The whole menu is disabled while a request is on its way.
+The menu is above every screen of a logged-in player: "Play", "My runs", "Leaderboard", "Profile", a badge with the player's picture or the first letter of the username, the username and the log out button. The open page is marked. An opened saved run counts as "My runs". On a phone, only the icons and the badge are shown. The whole menu is disabled while a request is on its way.
 
 "Play" and "Back to the game" do the same:
 
@@ -278,14 +346,14 @@ The menu is above every screen of a logged-in player: "Play", "My runs", "Leader
 
 A refresh or the browser's Back button still shows the debrief, as long as neither button was pressed. If the reply to the third choice was lost, "Play" shows the debrief first, so the player always sees the result.
 
-Logging out has no confirm step. It deletes the login and the run from the tab at once, shows "You are logged out.", and tells the server. A run in progress cannot be opened again, but finished runs stay in My runs. The address goes back to the game, so the next user starts at the story list, and the Back button shows nothing of the last user. If the server does not answer, the message becomes "You are logged out in this tab. The server could not be reached, so this login ends by itself within 24 hours."
+Logging out has no confirm step. It deletes the login, the picture and the run from the tab at once, shows "You are logged out.", and tells the server. A run in progress cannot be opened again, but finished runs stay in My runs. The address goes back to the game, so the next user starts at the story list, and the Back button shows nothing of the last user. If the server does not answer, the message becomes "You are logged out in this tab. The server could not be reached, so this login ends by itself within 24 hours."
 
 ### When a login ends
 
 The login belongs to one browser tab. A refresh keeps it, and a new empty tab needs a new login. It ends after 24 hours, or when the player logs out in a copy of the tab. The browser notices at the next request that needs a login, and shows "Your login has ended. Log in again to continue." After a choice, it adds "That choice was not counted."
 
 - **The same user logs in:** the same page comes back. No start or choice is repeated.
-- **Another user logs in:** the last user's run is deleted from the tab. The game shows the story list, My runs shows the new user's own runs, and the leaderboard has "You" on the new user's place.
+- **Another user logs in:** the last user's run is deleted from the tab. The game shows the story list, My runs and the profile show the new user's own, and the leaderboard has "You" on the new user's place.
 
 Example: Dana is in turn 2 of `cicd-token-leak` after picking A, and the login has ended. Dana picks B and gets the login screen. After logging in, Dana is in turn 2 again with path A, and can choose again. If Omer logs in instead, Omer sees the story list and nothing of Dana's run.
 
@@ -305,6 +373,8 @@ The screen also shows "You chose A: Isolate runner 07 but keep it switched on fo
 ### Debrief
 
 The debrief shows the rank, the score, four results, the lesson of each choice, and the path. All four results are "higher is better", so exposure is shown as "Low exposure": 100 minus the meter. The + and − show the total change since the start of the run, not the last choice.
+
+If the run was the first to earn a medal, "Medal earned" and its name stand under the score, also after a refresh and when the run is opened from My runs.
 
 Path A, A, C in `cicd-token-leak` gives score 90, rank S:
 
@@ -334,13 +404,36 @@ Example: Dana finishes `cicd-token-leak` with path A, A, C on 29 Dec 2026 at 12:
 
 ### Leaderboard page
 
-The leaderboard shows the best run of each player, at most 20 players. The first three places are large, with place 1 in the middle, and the others are rows. Each place has the rank, score, username, story and mode. The player's own place has the word "You".
+The leaderboard shows the best run of each player, at most 20 players. The first three places are large, with place 1 in the middle, and the others are rows. Each place has the rank, score, username, story and mode. The player's own place has the word "You". Beside each name stand the player's picture, or the first letter, and the displayed medal, if there is one.
 
 - As in My runs, a live run is "Live incident", and a removed story is shown by its ID.
 - Without any finished run, it says "No finished runs yet. Finish one and take first place."
 - Opening it never changes a run in progress.
 
 Example: Noa has 90 and is 1st, and Dana has 58 and is 2nd. Dana finishes a run with 90. Dana's place now shows 90, but Dana is still 2nd, because Noa finished first.
+
+### Profile page
+
+The profile shows the picture, the username, the displayed medal, the number of finished runs, the best score and the number of earned medals. Below them are all medals, and then the pictures.
+
+- **Medals:** one press on an earned medal displays it on the leaderboard, and a second press displays none. Medals that are not earned are grey. Explorer shows its progress, such as "Finish 10 different paths: 4 of 10".
+- **Pictures:** one press chooses a picture, and a second press goes back to the first letter of the username. An uploaded picture is one more choice, until it is replaced or removed with "Remove my upload".
+- The chosen medal and picture have a green border and a check mark. The menu follows once the server has accepted the change.
+- **Uploading:** the browser takes a PNG, JPEG or WebP file of up to 10 MB, cuts out the centered square, scales it to 256 by 256 pixels and sends only that. A phone photo is turned upright, and its notes, such as the location, are not sent.
+- A picture that cannot be loaded is replaced by the first letter.
+- Opening the profile never changes a run in progress.
+
+| Message | Meaning |
+|---|---|
+| "Choose a PNG, JPEG or WebP picture." | Another kind of file. Nothing was sent |
+| "This file is larger than 10 MB. Choose a smaller one." | Nothing was sent |
+| "This picture can't be read. Choose another one." | The file is damaged, or only its name says that it is a picture. Nothing was sent |
+| "The server did not accept this picture. Choose another one." | The server found the picture too large or of another type |
+| "Can't reach the server." | "Try again" loads the profile as it is now, and does not repeat the change |
+
+If a choice is no longer possible, for example because the upload was removed in another tab, the page shows the profile as it is now.
+
+Example: Dana's only run is path A, A, C with score 90. The profile shows "Dana", "No medal displayed", 1 run, best score 90 and 6 / 9 medals. Rapid response, Explorer with "Finish 10 different paths: 1 of 10" and "???" are grey. Dana presses Good call, and the page says "Displaying: Good call".
 
 ### Addresses
 
@@ -350,6 +443,7 @@ Example: Noa has 90 and is 1st, and Dana has 58 and is 2nd. Dana finishes a run 
 | `/#my-runs` | My runs |
 | `/#my-runs/<run ID>` | One saved run |
 | `/#leaderboard` | The leaderboard |
+| `/#profile` | The profile |
 
 Back and Forward move between these pages. If the address changes while a request is on its way, the new page appears after the reply, and a choice still counts once.
 
@@ -377,6 +471,8 @@ While the player is logged in, a refresh in the same browser tab brings back the
 | Game API | `app/api/routes.py`, `app/api/schemas.py`, `app/api/store.py` | `tests/test_api.py`; who may play: `tests/test_auth.py` | `openspec/specs/game/spec.md`, `openspec/specs/runs/spec.md` |
 | Saved runs | `app/api/saved.py`, `app/db/runs.py` | `tests/test_saved_runs.py`, `tests/test_db.py` | `openspec/specs/runs/spec.md`, `openspec/specs/game/spec.md` |
 | Leaderboard | `app/api/routes.py`, `app/api/saved.py`, `app/db/runs.py` | `tests/test_leaderboard.py`, `tests/test_db.py` | `openspec/specs/runs/spec.md` |
-| Browser screens | `app/web/routes.py`, `app/web/static` | `tests/test_web.py` (page, files and login rules only) | `openspec/specs/game/spec.md`, `openspec/specs/accounts/spec.md`, `openspec/specs/runs/spec.md` |
+| Medals | `app/game/medals.py`, `app/api/medals.py` | `tests/test_medals.py`, `tests/test_profile.py` | `openspec/specs/profile/spec.md` |
+| Profile and pictures | `app/api/profile.py`, `app/api/pictures.py`, `app/db/profiles.py` | `tests/test_profile.py`, `tests/test_db.py` | `openspec/specs/profile/spec.md` |
+| Browser screens | `app/web/routes.py`, `app/web/static` | `tests/test_web.py` (page, files and login rules only) | `openspec/specs/game/spec.md`, `openspec/specs/accounts/spec.md`, `openspec/specs/runs/spec.md`, `openspec/specs/profile/spec.md` |
 
 The story loader uses the turn validator, and the API uses the stories, the run rules and the scoring. The validator, run rules and scoring are meant for both AI turns and offline stories.

@@ -4,7 +4,7 @@
 
 A 3-turn incident-response game, built with FastAPI and Postgres as a HIT course project. Code validates every turn and computes the score.
 
-**Now:** a browser game with accounts, login, saved runs, a leaderboard and one offline story, with no API key needed. **Planned:** achievements and a store (M2), then turns written live by an AI (M3). See the [roadmap](docs/roadmap.md).
+**Now:** a browser game with accounts, login, saved runs, a leaderboard, medals, a profile page and one offline story, with no API key needed. **Planned:** a store (M2), then turns written live by an AI (M3). See the [roadmap](docs/roadmap.md).
 
 ## How to play
 
@@ -14,7 +14,8 @@ You are the Incident Commander. Start the server ([Development](#development)), 
 2. **Four meters.** Every option improves at least one meter and worsens at least one. High uptime, evidence and speed are good; low exposure is good.
 3. **Score and rank.** The score is the average of the four results, with exposure counted as 100 minus the meter. S from 90, A from 75, B from 60, C below 60. The debrief gives the lesson of each choice.
 4. **My runs.** Every finished run is saved. "My runs", in the menu above every screen, lists yours, and "Open" shows the result and lessons again. Nobody else can open them.
-5. **Leaderboard.** It shows the best run of each player, at most 20 players. If two scores are equal, the earlier run comes first. Every logged-in player sees the usernames on it, but never the choices.
+5. **Leaderboard.** It shows the best run of each player, at most 20 players. If two scores are equal, the earlier run comes first. Every logged-in player sees the usernames, pictures and displayed medals on it, but never the choices.
+6. **Medals and profile.** Finished runs earn medals, also runs from before the medals existed. One medal is a secret. On "Profile" you choose the medal and the picture that stand beside your name: one of eight ready-made pictures, or your own. Anyone who has the random address of an uploaded picture can open it.
 
 **Creating an account**
 
@@ -22,7 +23,7 @@ You are the Incident Commander. Start the server ([Development](#development)), 
 
 **The war room, turn 1**
 
-![War room with the menu above it: Play, My runs, Leaderboard, the username and log out. Below it four meters, the situation, log lines and options A, B and C](docs/images/war-room.png)
+![War room with the menu above it: Play, My runs, Leaderboard, Profile, the username and log out. Below it four meters, the situation, log lines and options A, B and C](docs/images/war-room.png)
 
 **After choosing A: how much each meter moved**
 
@@ -30,15 +31,19 @@ You are the Incident Commander. Start the server ([Development](#development)), 
 
 **The debrief of path A, A, C**
 
-![Debrief with rank S, score 90, the four results, three lessons and the path](docs/images/debrief.png)
+![Debrief with rank S, score 90, six earned medals, the four results, three lessons and the path](docs/images/debrief.png)
 
 **My runs**
 
 ![My runs with two finished runs, each with its rank, score, story, time, path and an Open button](docs/images/my-runs.png)
 
+**The profile**
+
+![Dana's profile: a picture, Displaying: Good call, 2 runs, best score 90 and 7 of 9 medals. Below it all medals, with the locked ones grey, eight pictures and Upload your own](docs/images/profile.png)
+
 **The leaderboard**
 
-![Leaderboard with places 1 to 3 large, the word You on Dana's place, and places 4 to 6 as rows](docs/images/leaderboard.png)
+![Leaderboard with places 1 to 3 large, each with a picture and a medal, the word You on Dana's place, and places 4 to 6 as rows](docs/images/leaderboard.png)
 
 ## Development
 

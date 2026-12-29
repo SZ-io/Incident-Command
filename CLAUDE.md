@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Incident-Command is a 3-turn incident-response game (HIT course project): FastAPI and Postgres, with login and a leaderboard.
-Status: M0 and M1 (offline game) are done and verified (`docs/verification`); M2 is in progress: #16 (register and login), #17 (saved runs and My runs), #18 (leaderboard and menu) and #19 (login UI) are done. `GET /health`, the database (`app/db`), the turn validator, run rules and scoring (`app/game`), the offline stories (`app/stories`: the loader and one story), accounts and login tokens (`app/auth`), the game API with saved runs and the leaderboard (`app/api`) and the browser UI (`app/web`: login, story picker, loading screen, war room, debrief, My runs, an opened saved run, the leaderboard and the menu) work; the other packages below are empty. CI runs tests, lint, a secret scan and spec validation. Every run route needs a login token, so the database must be migrated before running. A finished run is saved in the database before the player sees the result. Runs in progress live in memory, so run one server process (`docs/adr/0007-runs-in-memory.md`).
+Status: M0 and M1 (offline game) are done and verified (`docs/verification`); M2 is in progress: #16 (register and login), #17 (saved runs and My runs), #18 (leaderboard and menu), #19 (login UI) and #48 (medals and profile) are done. `GET /health`, the database (`app/db`), the turn validator, run rules, scoring and medal rules (`app/game`), the offline stories (`app/stories`: the loader and one story), accounts and login tokens (`app/auth`), the game API with saved runs, the leaderboard and the profile (`app/api`) and the browser UI (`app/web`: login, story picker, loading screen, war room, debrief, My runs, an opened saved run, the leaderboard, the profile and the menu) work; the other packages below are empty. CI runs tests, lint, a secret scan and spec validation. Every run route needs a login token, so the database must be migrated before running. A finished run is saved in the database before the player sees the result. Medals are worked out from saved runs, never stored. Uploaded pictures are public at a random address (`docs/adr/0010-public-addresses-for-uploaded-pictures.md`). Runs in progress live in memory, so run one server process (`docs/adr/0007-runs-in-memory.md`).
 
 ## Design constraints
 
@@ -26,7 +26,7 @@ uv run pre-commit run --all-files                # all hooks (tracked files only
 ## Layout
 
 - `app/api`: HTTP routes; api routes stay thin
-- `app/game`: turn validation, rules and scoring; pure Python
+- `app/game`: turn validation, rules, scoring and medals; pure Python
 - `app/stories`: offline stories
 - `app/llm`: OpenRouter client
 - `app/prompts`: AI prompt text
@@ -45,6 +45,7 @@ Import rules (the first four are enforced by `tests/test_architecture.py`):
 
 - Password hashing and token expiry
 - Users see only their own runs: every run query is filtered by user, except the leaderboard, which never returns a path, run ID or user ID
+- The secret medal's name and rule reach only a user who earned it
 - The API key never reaches the browser; AI text is escaped in the UI
 - Per-user live-run limit
 - Validator and scoring match the OpenSpec scenarios
