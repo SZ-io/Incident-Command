@@ -119,7 +119,7 @@ The token goes in a header: `Authorization: Bearer <token>`.
 - **Password:** 8-64 characters of any kind, in any language. Spaces count, also at the start and end.
 - **Token:** works for 24 hours or until logout. A server restart does not end it. Logging out on one device leaves the other devices logged in.
 - A wrong password and an unknown username get the same answer.
-- Another user's run looks exactly like a run that does not exist.
+- Another user's run looks exactly like a run that does not exist, in progress or saved.
 
 ### Example
 
@@ -138,20 +138,23 @@ The token goes in a header: `Authorization: Bearer <token>`.
 
 ## Game API
 
-The API lets a logged-in player play an offline story from start to end. It has four routes. The story list is public, and the other three need a token:
+The API lets a logged-in player play an offline story from start to end. It has five routes. The story list is public, and the other four need a token:
 
 | Route | Send | Returns |
 |---|---|---|
 | `GET /api/stories` | | The stories, each with its ID, title and intro |
 | `POST /api/runs` | `{"story_id": "cicd-token-leak"}` | A new run at turn 1 |
-| `GET /api/runs/{run_id}` | | The run as it is now |
+| `GET /api/runs` | | The user's finished runs, newest first |
+| `GET /api/runs/{run_id}` | | The run as it is now, or a saved run |
 | `POST /api/runs/{run_id}/choices` | `{"turn": 1, "option": "A"}` | The run after the choice |
 
-The last three return a run in the same form: its ID, mode, status, story, path, meters, `turn` and `result`. While the run is being played, `turn` holds the current turn and `result` is null. After the third choice, `turn` is null and `result` holds the score, the rank and the debrief: the lessons of the three chosen options, in turn order.
+`POST /api/runs` and the last two return a run in the same form: its ID, mode, status, story, path, meters, `turn` and `result`. While the run is being played, `turn` holds the current turn and `result` is null. After the third choice, `turn` is null and `result` holds the score, the rank and the debrief: the lessons of the three chosen options, in turn order.
 
 - The meter changes of an option are never sent. Lessons are sent only in the debrief.
 - Exposure is sent as the raw meter, where lower is better.
 - A run belongs to the user who started it. Nobody else can read or play it.
+- The list has one entry for each finished run: its ID, finish time in UTC, story, mode, score, rank and path. A new user gets `[]`.
+- For a saved run, the story title is null if the story was removed, and `debrief` is null if the lessons are not known. A live run has no story ID, title or debrief.
 
 ### Example
 
@@ -190,6 +193,7 @@ A rejected request never changes a run. These are the answers of the account rou
 | 404 | The story does not exist, or the user has no run with this ID |
 | 409 | The username is taken. For a choice: the choice is not for the current turn, or the run is finished. A choice sent twice also gets this the second time |
 | 422 | The username or password breaks the rules at registration, the option is not A, B or C, the turn is not 1, 2 or 3, the run ID is malformed, or a field is missing or unexpected |
+| 503 | The third choice could not be saved. The run is still at turn 3, so the player can choose again |
 
 The login is checked before the run ID and the fields. The one exception is a body that is not valid JSON: it gets 422 even without a token.
 
@@ -197,7 +201,15 @@ A 422 answer lists each problem with `type`, `loc` (where) and `msg`. It never r
 
 ### Where runs are kept
 
-Runs are kept in the server's memory, not in the database. A restart loses them, and only the newest 1,000 are kept. A lost run gives 404, and the player starts a new one. The reasons are in [ADR 0007](adr/0007-runs-in-memory.md).
+A run in progress is kept in the server's memory. A restart loses it, and only the newest 1,000 runs are kept. A lost run gives 404, and the player starts a new one. The reasons are in [ADR 0007](adr/0007-runs-in-memory.md).
+
+A finished run is saved in the database, before the player sees the result. So it survives a restart, and a run never looks finished while it is missing from My runs. Each run has one record, and it never changes:
+
+- **The save fails:** the answer is 503, and the run stays at turn 3.
+- **The save works, but the reply is lost:** reading the run shows the saved result.
+- **The run already has a record:** the record decides. The same option gets the saved result, and another option gets 409.
+
+The score, rank, meters and path always come from the record. The lessons are not saved. They come from the story: the saved path is played again, and if it gives other meters than the record, or the story is gone, the lessons are left out.
 
 The stories are loaded once, when the app starts. If any story is bad, the app does not start.
 
@@ -234,16 +246,16 @@ The page opens on "Log in". "Create an account" switches to registration and kee
 
 ### Account row and logging out
 
-The username and "Log out" are above every screen of a logged-in player. "Log out" is disabled while a request is on its way.
+"My runs", the username and "Log out" are above every screen of a logged-in player. "My runs" and "Log out" are disabled while a request is on its way.
 
-Logging out has no confirm step. It deletes the login and the run from the tab at once, shows "You are logged out.", and tells the server. A run in progress cannot be opened again, and a finished result is lost until runs are saved (#17). If the server does not answer, the message becomes "You are logged out in this tab. The server could not be reached, so this login ends by itself within 24 hours."
+Logging out has no confirm step. It deletes the login and the run from the tab at once, shows "You are logged out.", and tells the server. A run in progress cannot be opened again, but finished runs stay in My runs. The address goes back to the game, so the next user starts at the story list, and the Back button shows nothing of the last user. If the server does not answer, the message becomes "You are logged out in this tab. The server could not be reached, so this login ends by itself within 24 hours."
 
 ### When a login ends
 
 The login belongs to one browser tab. A refresh keeps it, and a new empty tab needs a new login. It ends after 24 hours, or when the player logs out in a copy of the tab. The browser notices at the next request that needs a login, and shows "Your login has ended. Log in again to continue." After a choice, it adds "That choice was not counted."
 
-- **The same user logs in:** the same screen comes back. No start or choice is repeated.
-- **Another user logs in:** the saved run is deleted from the tab, and the story list is shown.
+- **The same user logs in:** the same page comes back. No start or choice is repeated.
+- **Another user logs in:** the last user's run is deleted from the tab. The game shows the story list, and My runs shows the new user's own runs.
 
 Example: Dana is in turn 2 of `cicd-token-leak` after picking A, and the login has ended. Dana picks B and gets the login screen. After logging in, Dana is in turn 2 again with path A, and can choose again. If Omer logs in instead, Omer sees the story list and nothing of Dana's run.
 
@@ -275,15 +287,42 @@ Path A, A, C in `cicd-token-leak` gives score 90, rank S:
 
 The page remembers the starting meters from the first reply of the run. If a tab does not know them, the debrief leaves out the changes.
 
+### My runs
+
+"My runs" lists the player's finished runs, newest first, each with its rank, score, story, mode, path and finish time in the time zone of the computer. Without any, it says "You have no finished runs yet. Finish a run and it appears here."
+
+"Open" shows a saved run: the debrief, without the + and − and without "Play again". Its only button is "Back to My runs". Looking at old runs never changes a run in progress: "Back to the game" returns to the same turn.
+
+| The run | My runs shows | In place of the lessons |
+|---|---|---|
+| The story is as it was, or only its words changed | The title | The lessons, with the words of now |
+| The effects on the path changed | The title | "The lessons are not shown because this story was changed or removed after the run." |
+| The story was removed | The story ID | The same text |
+| A live run | "Live incident" | "The debrief of a live run is not saved." |
+
+Example: Dana finishes `cicd-token-leak` with path A, A, C on 29 Dec 2026 at 12:05 UTC. In Israel, My runs shows S, 90 / 100, "CI/CD token leak" and 29 Dec 2026, 14:05. After a server restart, "Open" still shows the same score, path and three lessons.
+
+### Addresses
+
+| Address | Page |
+|---|---|
+| `/`, or any other hash | The game: the current run, or the story list |
+| `/#my-runs` | My runs |
+| `/#my-runs/<run ID>` | One saved run |
+
+Back and Forward move between these pages. If the address changes while a request is on its way, the new page appears after the reply, and a choice still counts once.
+
 ### Refresh and messages
 
-While the player is logged in, a refresh in the same browser tab brings back the same run: a turn with the last meter movement, or the debrief with the total changes. A refresh during loading returns to the screen before it.
+While the player is logged in, a refresh in the same browser tab brings back the same page. In the game, that is the same run: a turn with the last meter movement, or the debrief with the total changes. A refresh during loading returns to the screen before it.
 
 | Message | Meaning |
 |---|---|
 | "That choice was already counted." | The run moved on, for example in another tab. The screen shows the run as it is now |
-| "This run is no longer available" | The server no longer has the run, usually after a restart. The player can start again or choose a story |
-| "Can't reach the server." | A request failed or got no answer within 15 seconds. "Try again" loads the run or the story list, and never sends a choice twice |
+| "This run is no longer available" | The server no longer has the run in progress, usually after a restart. The player can start again or choose a story |
+| "This run is not available." | The address of a saved run that does not exist, is not finished or belongs to another user |
+| "Can't reach the server." | A request failed or got no answer within 15 seconds. "Try again" loads the page of the address again, and never sends a choice twice |
+| "Can't reach the server. Your choice may not have been counted." | A choice failed or got no answer, for example because the run could not be saved. "Try again" shows the run as it is now |
 
 ## Where it is
 
@@ -295,6 +334,7 @@ While the player is logged in, a refresh in the same browser tab brings back the
 | Offline stories | `app/stories/loader.py`, `app/stories/cicd-token-leak.json` | `tests/test_stories.py` | `openspec/specs/validation/spec.md` |
 | Accounts | `app/auth`, `app/api/accounts.py`, `app/api/errors.py`, `app/db/accounts.py` | `tests/test_auth.py` | `openspec/specs/accounts/spec.md` |
 | Game API | `app/api/routes.py`, `app/api/schemas.py`, `app/api/store.py` | `tests/test_api.py`; who may play: `tests/test_auth.py` | `openspec/specs/game/spec.md`, `openspec/specs/runs/spec.md` |
-| Browser screens | `app/web/routes.py`, `app/web/static` | `tests/test_web.py` (page, files and login rules only) | `openspec/specs/game/spec.md`, `openspec/specs/accounts/spec.md` |
+| Saved runs | `app/api/saved.py`, `app/db/runs.py` | `tests/test_saved_runs.py`, `tests/test_db.py` | `openspec/specs/runs/spec.md`, `openspec/specs/game/spec.md` |
+| Browser screens | `app/web/routes.py`, `app/web/static` | `tests/test_web.py` (page, files and login rules only) | `openspec/specs/game/spec.md`, `openspec/specs/accounts/spec.md`, `openspec/specs/runs/spec.md` |
 
 The story loader uses the turn validator, and the API uses the stories, the run rules and the scoring. The validator, run rules and scoring are meant for both AI turns and offline stories.

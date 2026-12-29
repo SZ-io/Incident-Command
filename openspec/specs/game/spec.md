@@ -70,7 +70,7 @@ The game SHALL be fully playable without an API key, and the player SHALL be abl
 #### Scenario: Check 10 - offline run without a key
 - **WHEN** no API key is set and a logged-in user picks a stored story and plays all three turns
 - **THEN** the run finishes with a score, rank and debrief, without any AI call
-- **AND** it is saved with mode offline
+- **AND** it is saved with mode offline and the ID of that story
 
 #### Scenario: Offline by choice
 - **WHEN** an API key is set and a logged-in user chooses offline mode
@@ -97,7 +97,7 @@ The system SHALL reject a request for a run or story that does not exist as not 
 - **THEN** the request is rejected as not found
 
 ### Requirement: Losing a run in progress
-A run in progress SHALL NOT be kept across a server restart. The system SHALL keep at least the 1,000 most recently started runs while it is running. A run that is no longer kept SHALL be treated as an unknown run.
+A run in progress SHALL NOT be kept across a server restart. The system SHALL keep at least the 1,000 most recently started runs while it is running. A run in progress that is no longer kept SHALL be treated as an unknown run. A finished run SHALL stay readable from its record.
 
 #### Scenario: Server restarts during a run
 - **WHEN** the server restarts after Turn 1 and the player sends the choice for Turn 2
@@ -107,6 +107,15 @@ A run in progress SHALL NOT be kept across a server restart. The system SHALL ke
 #### Scenario: Older run is dropped
 - **WHEN** 1,000 newer runs have been started since a run began
 - **THEN** that run may be treated as unknown, and the 1,000 newer runs can still be played
+
+#### Scenario: Server restarts after the end
+- **WHEN** Dana finishes a run with path A, A, C, the server restarts and Dana reads the run
+- **THEN** the answer is the finished run with score 90, rank S, path A, A, C and its three lessons
+
+#### Scenario: Choice for a finished run after a restart
+- **WHEN** a choice for that finished run arrives after the restart
+- **THEN** it is rejected because the run is finished, not as not found
+- **AND** the record is unchanged
 
 ### Requirement: Hidden effects and lessons
 The system SHALL NOT send any option's meter changes to the player, before or after a choice. The UI MAY show the movement between two meter states that the player has already received. The system SHALL send lesson notes only in the debrief of a finished run, and only those of the chosen options.
@@ -216,7 +225,7 @@ The UI SHALL send one choice at a time and ignore any other click or key until t
 - **THEN** the debrief stays open and no new run starts
 
 ### Requirement: Page refresh
-After a page refresh in the same browser tab, the UI SHALL show a player who is still logged in the same run as before: a turn with the last meter movement and the "You chose" line, or the debrief with the total changes since the start.
+After a page refresh in the same browser tab, the UI SHALL show a player who is still logged in the same page as before. In the game, this is the same run: a turn with the last meter movement and the "You chose" line, or the debrief with the total changes since the start.
 
 #### Scenario: Refresh in Turn 2
 - **WHEN** a player chooses A in Turn 1 of `cicd-token-leak` and refreshes the page
@@ -235,6 +244,11 @@ After a page refresh in the same browser tab, the UI SHALL show a player who is 
 - **WHEN** Dana is in Turn 2, Dana's token expires and Dana refreshes the page
 - **THEN** the login screen is shown with "Your login has ended. Log in again to continue."
 - **AND** after Dana logs in, Turn 2 is shown with the last meter movement and the "You chose" line
+
+#### Scenario: Refresh of the debrief after a restart
+- **WHEN** Dana finishes `cicd-token-leak` with path A, A, C, the server restarts and Dana refreshes the page
+- **THEN** the debrief shows the same score 90, rank S, results, lessons and path
+- **AND** it still shows low exposure +10, evidence +45 and speed +20
 
 ### Requirement: Choice already counted
 When the server rejects a choice because it is not for the current turn or the run is finished, the UI SHALL load the run again, show it as it is now and say that the choice was already counted.
@@ -331,7 +345,7 @@ Before Turn 1 of every new run, the UI SHALL show a loading screen with "Loading
 - **AND** after the same user logs in, the screen from before the start is shown and no new run has started
 
 ### Requirement: Debrief screen
-When a run is finished, the UI SHALL show the rank, the score out of 100, the four final results, one "Lessons from your choices" list in turn order, the path, "Play again" and "Choose a story". Exposure SHALL be shown as "Low exposure", 100 minus the raw value. Each result SHALL show its total change since the start of the run with a plus or minus sign, and nothing when the change is 0. If the starting meters are not known, no change SHALL be shown.
+When a run is finished, the UI SHALL show the rank, the score out of 100, the four final results, one "Lessons from your choices" list in turn order, the path, "Play again" and "Choose a story". Exposure SHALL be shown as "Low exposure", 100 minus the raw value. Each result SHALL show its total change since the start of the run with a plus or minus sign, and nothing when the change is 0. If the starting meters are not known, no change SHALL be shown. Without lessons, the UI SHALL say why.
 
 #### Scenario: Path A, A, C
 - **WHEN** a player finishes `cicd-token-leak` with path A, A, C, with final meters uptime 95, exposure 0, evidence 95 and speed 70
@@ -367,8 +381,13 @@ When a run is finished, the UI SHALL show the rank, the score out of 100, the fo
 - **WHEN** a turn title, an option or a lesson in the debrief contains `<script>alert(1)</script>`
 - **THEN** the characters are shown as text and no script runs
 
+#### Scenario: Story changed before a refresh
+- **WHEN** Dana finishes a run, the server restarts with other effects on Dana's path, and Dana refreshes the debrief
+- **THEN** the saved score, rank, results and path are shown
+- **AND** in place of the lessons it says "The lessons are not shown because this story was changed or removed after the run."
+
 ### Requirement: Owner of the saved run
-The run that a browser tab keeps for a refresh SHALL belong to the user who played it. After a login, the UI SHALL show that run only to the same user. If another user logs in, or the saved run has no owner, the UI SHALL delete it before showing anything and open the story list.
+The run that a browser tab keeps for a refresh SHALL belong to the user who played it. After a login, the UI SHALL show that run only to the same user. If another user logs in, or the saved run has no owner, the UI SHALL delete it before showing anything, and the game SHALL open at the story list.
 
 #### Scenario: Same user returns
 - **WHEN** Dana's token expires in Turn 2 of `cicd-token-leak`, after choice A, and Dana logs in again on the same tab
@@ -387,6 +406,11 @@ The run that a browser tab keeps for a refresh SHALL belong to the user who play
 - **WHEN** the tab holds a run that was saved before accounts existed, and Dana logs in
 - **THEN** that run is deleted and the story list is shown
 
+#### Scenario: Different user logs in on My runs
+- **WHEN** Dana's token expires on "My runs" while Dana has a run in Turn 2, and Omer logs in on the same tab
+- **THEN** Omer sees Omer's own "My runs"
+- **AND** "Back to the game" shows the story list, and the tab no longer holds Dana's run
+
 ### Requirement: Login ends during a run
 When the server rejects a choice because the player is not logged in, the UI SHALL add "That choice was not counted." to the message on the login screen. After the same user logs in, it SHALL show the run at the same turn and SHALL NOT send the choice again.
 
@@ -394,3 +418,29 @@ When the server rejects a choice because the player is not logged in, the UI SHA
 - **WHEN** Dana's token expires in Turn 2 and Dana chooses B
 - **THEN** the login screen shows "Your login has ended. Log in again to continue. That choice was not counted."
 - **AND** after Dana logs in, Turn 2 is shown with path A, and Dana can choose again
+
+### Requirement: Page addresses
+The game, "My runs" and each opened saved run SHALL have their own address in the browser. A refresh SHALL show the page of the address, and the browser's Back and Forward buttons SHALL move between these pages. An address that is none of them SHALL show the game. If the address changes while a request is on its way, the new page SHALL be shown once that request has ended.
+
+#### Scenario: Back button
+- **WHEN** Dana goes from the debrief to "My runs", opens a run and presses the browser's Back button twice
+- **THEN** "My runs" is shown first, and then the debrief
+
+#### Scenario: Refresh on My runs
+- **WHEN** Dana refreshes the page on "My runs" or on an opened run
+- **THEN** the same page is shown again
+
+#### Scenario: Back button during a choice
+- **WHEN** Dana came to Turn 2 from "My runs", chooses A and presses the browser's Back button before the reply arrives
+- **THEN** the choice counts once, and "My runs" is shown after the reply
+
+### Requirement: Leaving a run in progress
+Opening "My runs" or a saved run SHALL NOT change or end the run in progress, and SHALL NOT need a confirm step. Returning to the game SHALL show the run at the same turn, with the last meter movement and the "You chose" line.
+
+#### Scenario: Turn 2, My runs and back
+- **WHEN** Dana chooses A in Turn 1 of `cicd-token-leak`, opens "My runs", opens an old run and then returns to the game
+- **THEN** Turn 2 is shown with −5, +10, +20 and +10 and the "You chose A" line
+
+#### Scenario: Server restarted in the meantime
+- **WHEN** Dana is in Turn 2, opens "My runs", the server restarts and Dana presses "Back to the game"
+- **THEN** the "This run is no longer available" screen is shown

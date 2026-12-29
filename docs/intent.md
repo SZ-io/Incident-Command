@@ -43,7 +43,7 @@ Incident response means making quick decisions with no perfect answer: stopping 
 
 ## Course requirements
 
-None of these is complete yet. Registration, login and private runs in progress work in the API and the browser, and an offline run can be played there. Saved runs and "My runs" (#17) and the leaderboard (#18) do not exist yet. "Where it is met" names the spec and the package.
+None of these is complete yet. Registration, login, private runs, saved runs and "My runs" work in the API and the browser, and an offline run can be played there. The leaderboard (#18) does not exist yet. "Where it is met" names the spec and the package.
 
 | Requirement | Where it is met | Proven by |
 |---|---|---|
