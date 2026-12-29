@@ -1,15 +1,18 @@
-"""Queries for finished runs. Every read needs the user ID."""
+"""Queries for finished runs. Every read needs the user ID, except leaderboard()."""
 
 import logging
+from collections.abc import Sequence
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import Row, func, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from .models import Run
+from .models import Run, User
 
 logger = logging.getLogger(__name__)
+
+LEADERBOARD_SIZE = 20
 
 
 class SaveFailed(Exception):
@@ -55,3 +58,29 @@ def find_run(session: Session, run_id: UUID, user_id: int) -> Run | None:
     """The finished run with this ID, if it belongs to this user."""
     query = select(Run).where(Run.id == run_id, Run.user_id == user_id)
     return session.scalars(query).one_or_none()
+
+
+def leaderboard(session: Session) -> Sequence[Row]:
+    """The best run of each user, best first. The only read of other users' runs.
+
+    It selects no path and no run ID, so they cannot leak.
+    """
+    order = (Run.score.desc(), Run.finished_at, Run.id)
+    place = func.row_number().over(partition_by=Run.user_id, order_by=order)
+    best = select(Run.id, place.label("place")).subquery()
+    query = (
+        select(
+            Run.user_id,
+            User.username,
+            Run.score,
+            Run.rank,
+            Run.mode,
+            Run.story_id,
+        )
+        .join(best, best.c.id == Run.id)
+        .join(User, User.id == Run.user_id)
+        .where(best.c.place == 1)
+        .order_by(*order)
+        .limit(LEADERBOARD_SIZE)
+    )
+    return session.execute(query).all()

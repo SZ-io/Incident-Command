@@ -129,6 +129,17 @@ class SavedRunSummary(BaseModel):
     path: str
 
 
+class LeaderboardEntry(BaseModel):
+    """The best run of one player. Its place is its position in the list."""
+
+    username: str
+    score: int
+    rank: str
+    mode: Literal["live", "offline"]
+    story: StoryName
+    you: bool  # the user who asks
+
+
 def story_summary(story: Story) -> StorySummary:
     return StorySummary(id=story.id, title=story.title, intro=story.intro)
 
