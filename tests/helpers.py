@@ -1,6 +1,9 @@
 """Data and small tools shared by the tests."""
 
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier
 
 from alembic.config import Config
 
@@ -45,3 +48,15 @@ def make_turn(path: str = "", value: object = None) -> dict:
             target = target[key]
         target[last] = value
     return turn
+
+
+def at_the_same_moment(action: Callable[[], object]) -> list[object]:
+    """The results of two threads that start the action together."""
+    barrier = Barrier(2)
+
+    def start(_: int) -> object:
+        barrier.wait(timeout=5)
+        return action()
+
+    with ThreadPoolExecutor(2) as pool:
+        return list(pool.map(start, range(2)))

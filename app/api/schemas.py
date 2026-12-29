@@ -4,17 +4,31 @@ Responses are built field by field and never contain a Turn, so an option's effe
 cannot leak. Lessons appear only in the debrief.
 """
 
+from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.auth import PASSWORD_MAX, PASSWORD_MIN, USERNAME_PATTERN
 from app.game import MITRE_TECHNIQUES, Meters, Run, Turn, rank, score
 from app.stories import Story
 
 
 class RequestBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+class RegisterRequest(RequestBody):
+    username: Annotated[str, Field(pattern=USERNAME_PATTERN)]
+    password: Annotated[str, Field(min_length=PASSWORD_MIN, max_length=PASSWORD_MAX)]
+
+
+class LoginRequest(RequestBody):
+    """No rules here: a name or password no account can have is a normal 401."""
+
+    username: str
+    password: str
 
 
 class StartRequest(RequestBody):
@@ -24,6 +38,16 @@ class StartRequest(RequestBody):
 class ChoiceRequest(RequestBody):
     turn: Annotated[int, Field(strict=True, ge=1, le=3)]
     option: Literal["A", "B", "C"]
+
+
+class RegisteredView(BaseModel):
+    username: str
+
+
+class LoginView(BaseModel):
+    token: str
+    username: str  # as typed at registration
+    expires_at: datetime
 
 
 class StorySummary(BaseModel):

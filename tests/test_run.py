@@ -12,7 +12,7 @@ STORY = load_stories()["cicd-token-leak"]
 
 def play(path: str) -> Run:
     """The run after these choices, with its next turn added as the API does."""
-    run = Run(uuid4(), "offline", STORY.id, (STORY.turns[""],))
+    run = Run(uuid4(), 1, "offline", STORY.id, (STORY.turns[""],))
     for number, option in enumerate(path, start=1):
         run = run.choose(number, option)
         if not run.finished:
@@ -48,7 +48,7 @@ def test_run_finishes_after_three_choices():
 def test_choose_returns_a_new_run():
     run = play("")
     assert run.choose(1, "A") != run
-    assert run == Run(run.id, "offline", STORY.id, (STORY.turns[""],), "", START)
+    assert run == Run(run.id, 1, "offline", STORY.id, (STORY.turns[""],), "", START)
 
 
 @pytest.mark.parametrize(
