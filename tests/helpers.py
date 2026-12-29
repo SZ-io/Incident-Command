@@ -2,15 +2,23 @@
 
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import Barrier
+from uuid import uuid4
 
 from alembic.config import Config
 from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from app.db import Run, Session, User
+from app.game import rank
 
 ALEMBIC = Config(Path(__file__).parent.parent / "alembic.ini")
 
 PASSWORD = "correct-horse"
+STORY_ID = "cicd-token-leak"
+NOON = datetime(2026, 1, 2, 12, 0, tzinfo=UTC)
 LOG = "[02:44:12] CRIT aws-iam: s3:ListBuckets from role/ci-runner-prod"
 
 
@@ -82,3 +90,38 @@ def new_login(client: TestClient, username: str = "Dana") -> dict[str, str]:
     """Register this user and log in. Returns the header with the token."""
     assert register(client, username).status_code == 201
     return bearer(login(client, username).json()["token"])
+
+
+def finished(database, username: str, score: int, minutes: int = 0, **changes) -> str:
+    """Save a run of this user in the database. Returns its ID."""
+    with Session(database) as session:
+        user = session.scalars(select(User).where(User.username == username)).one()
+        values = {
+            "id": uuid4(),
+            "user_id": user.id,
+            "path": "AAC",
+            "uptime": 95,
+            "exposure": 0,
+            "evidence": 95,
+            "speed": 70,
+            "score": score,
+            "rank": rank(score),
+            "mode": "offline",
+            "story_id": STORY_ID,
+            "finished_at": NOON + timedelta(minutes=minutes),
+        }
+        run = Run(**(values | changes))
+        session.add(run)
+        session.commit()
+        return str(run.id)
+
+
+def play(client, headers, path: str) -> dict:
+    """The last answer of a new run with these choices."""
+    response = client.post("/api/runs", json={"story_id": STORY_ID}, headers=headers)
+    url = f"/api/runs/{response.json()['id']}/choices"
+    for turn, option in enumerate(path, start=1):
+        body = {"turn": turn, "option": option}
+        response = client.post(url, json=body, headers=headers)
+        assert response.status_code == 200
+    return response.json()

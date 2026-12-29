@@ -5,7 +5,7 @@ from uuid import UUID, uuid4
 import pytest
 from alembic import command
 from alembic.config import Config
-from helpers import ALEMBIC
+from helpers import ALEMBIC, at_the_same_moment
 from sqlalchemy import Engine, event, inspect, make_url, select, text
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import IntegrityError
@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.schema import CreateIndex
 
 from app import db
-from app.db import Base, Run, User, database_url, get_session, make_engine
+from app.db import Base, Run, Upload, User, database_url, get_session, make_engine
 
 
 @pytest.fixture
@@ -96,6 +96,7 @@ def test_migrations_upgrade_and_downgrade(engine):
         "alembic_version",
         "runs",
         "tokens",
+        "uploads",
         "users",
     }
 
@@ -251,6 +252,31 @@ def schema_and_runs(engine: Engine) -> list[list]:
         return [connection.execute(text(query)).all() for query in queries]
 
 
+def test_going_back_to_0003_keeps_users_tokens_and_the_username_index(engine):
+    index = text("SELECT sql FROM sqlite_master WHERE name = 'uq_users_username_lower'")
+    command.upgrade(ALEMBIC, "0003")
+    with engine.connect() as connection:
+        before = connection.execute(index).scalar_one()
+    command.upgrade(ALEMBIC, "head")
+    with Session(engine) as session:
+        user_id = add_user(session).id
+        now = datetime.now(UTC)
+        db.add_token(session, user_id, "token-hash", now + timedelta(hours=1), now)
+        db.save_upload(session, user_id, "key", "image/png", b"data")
+
+    command.downgrade(ALEMBIC, "0003")
+    with engine.connect() as connection:
+        users = connection.execute(text("SELECT * FROM users")).all()
+        tokens = connection.execute(text("SELECT token_hash FROM tokens")).all()
+        assert (users, tokens) == ([(user_id, "Dana", "hash")], [("token-hash",)])
+        assert connection.execute(index).scalar_one() == before
+    assert "uploads" not in inspect(engine).get_table_names()
+
+    command.upgrade(ALEMBIC, "head")
+    with engine.connect() as connection:
+        assert connection.execute(index).scalar_one() == before
+
+
 # Finished runs
 
 
@@ -333,8 +359,8 @@ def test_leaderboard_has_the_best_run_of_each_player(session):
     finish(session, dana, 75, 2, rank="A")
     finish(session, omer, 83, 3, rank="A")
     assert [tuple(row) for row in db.leaderboard(session)] == [
-        (dana, "Dana", 90, "S", "live", None),
-        (omer, "Omer", 83, "A", "offline", "cicd-token-leak"),
+        (dana, "Dana", 90, "S", "live", None, None, None, None),
+        (omer, "Omer", 83, "A", "offline", "cicd-token-leak", None, None, None),
     ]
 
 
@@ -411,3 +437,114 @@ def test_token_finds_its_user_until_it_expires_or_is_deleted(session):
     assert db.find_token_user(session, "token-hash", end) is None
     db.delete_token(session, "token-hash")
     assert db.find_token_user(session, "token-hash", now) is None
+
+
+# The profile
+
+
+def uploads(session) -> list[tuple[int, str, str, bytes]]:
+    query = select(Upload.user_id, Upload.key, Upload.content_type, Upload.data)
+    return [tuple(row) for row in session.execute(query)]
+
+
+def choices(session, user_id: int) -> tuple[str | None, str | None]:
+    query = select(User.medal, User.picture).where(User.id == user_id)
+    return tuple(session.execute(query).one())
+
+
+def test_medal_and_picture_are_set_and_cleared_for_one_user(session):
+    dana, omer = add_user(session, "Dana").id, add_user(session, "Omer").id
+    assert choices(session, dana) == (None, None)
+    db.set_medal(session, omer, "first")
+    db.set_picture(session, omer, "robot")
+
+    db.set_medal(session, dana, "good")
+    db.set_picture(session, dana, "analyst")
+    assert choices(session, dana) == ("good", "analyst")
+    db.set_medal(session, dana, None)
+    db.set_picture(session, dana, None)
+    assert choices(session, dana) == (None, None)
+    assert choices(session, omer) == ("first", "robot")
+
+
+def test_an_upload_replaces_the_last_one_of_this_user_only(session):
+    dana, omer = add_user(session, "Dana").id, add_user(session, "Omer").id
+    db.save_upload(session, omer, "omers", "image/webp", b"omer")
+    db.save_upload(session, dana, "first", "image/png", b"one")
+    db.save_upload(session, dana, "second", "image/jpeg", b"two")
+
+    assert sorted(uploads(session)) == [
+        (dana, "second", "image/jpeg", b"two"),
+        (omer, "omers", "image/webp", b"omer"),
+    ]
+    assert choices(session, dana) == (None, "upload")
+    assert db.upload_key(session, dana) == "second"
+    assert tuple(db.find_upload(session, "second")) == ("image/jpeg", b"two")
+    assert db.find_upload(session, "first") is None
+
+
+def test_two_uploads_at_the_same_moment(engine, session):
+    user_id = add_user(session).id
+
+    def upload() -> str:
+        key = uuid4().hex[:22]
+        with Session(engine) as other:
+            db.save_upload(other, user_id, key, "image/png", key.encode())
+        return key
+
+    keys = at_the_same_moment(upload)
+    [(_, key, _, data)] = uploads(session)
+    assert key in keys
+    assert data == key.encode()
+
+
+@pytest.mark.parametrize(("used", "left"), [("upload", None), ("robot", "robot")])
+def test_removing_an_upload(session, used, left):
+    dana, omer = add_user(session, "Dana").id, add_user(session, "Omer").id
+    db.save_upload(session, omer, "omers", "image/png", b"omer")
+    db.save_upload(session, dana, "danas", "image/png", b"dana")
+    db.set_picture(session, dana, used)
+
+    db.delete_upload(session, dana)
+    db.delete_upload(session, dana)  # there is none now
+    assert choices(session, dana) == (None, left)
+    assert db.upload_key(session, dana) is None
+    assert choices(session, omer) == (None, "upload")
+    assert db.upload_key(session, omer) == "omers"
+
+
+def test_deleting_a_user_deletes_the_upload(session):
+    user = add_user(session)
+    db.save_upload(session, user.id, "key", "image/png", b"data")
+    session.delete(user)
+    session.commit()
+    assert uploads(session) == []
+
+
+def test_an_upload_of_another_type_is_rejected(session):
+    user_id = add_user(session).id
+    with pytest.raises(IntegrityError):
+        db.save_upload(session, user_id, "key", "text/html", b"data")
+
+
+def test_leaderboard_has_the_choices_and_never_loads_a_picture(engine, session):
+    dana, omer = add_user(session, "Dana").id, add_user(session, "Omer").id
+    finish(session, dana, 90)
+    finish(session, omer, 80)
+    db.set_medal(session, dana, "good")
+    db.save_upload(session, dana, "key", "image/png", b"data")
+
+    statements = []
+    event.listen(
+        engine, "before_cursor_execute", lambda *args: statements.append(args[2])
+    )
+    rows = db.leaderboard(session)
+    db.upload_key(session, dana)
+    assert [(row.medal, row.picture, row.upload_key) for row in rows] == [
+        ("good", "upload", "key"),
+        (None, None, None),
+    ]
+    assert len(statements) == 2  # one for the leaderboard, for any number of players
+    assert not any("uploads.data" in statement for statement in statements)
+    db.find_upload(session, "key")
+    assert "uploads.data" in statements[-1]  # the check above can fail

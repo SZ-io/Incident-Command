@@ -31,7 +31,7 @@ class LoginRejected(Exception):
 @dataclass(frozen=True)
 class Login:
     token: str = field(repr=False)  # so it cannot reach a log by accident
-    username: str
+    user: User
     expires_at: datetime
 
 
@@ -61,7 +61,7 @@ def login(
 
     now = now or datetime.now(UTC)
     token = secrets.token_urlsafe(32)
-    result = Login(token, user.username, now + TOKEN_LIFE)
+    result = Login(token, user, now + TOKEN_LIFE)
     add_token(session, user.id, _token_hash(token), result.expires_at, now)
     return result
 

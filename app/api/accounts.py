@@ -5,9 +5,10 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app import auth
+from app import auth, db
 from app.db import Session, User, get_session
 
+from .pictures import picture_view
 from .schemas import LoginRequest, LoginView, RegisteredView, RegisterRequest
 
 router = APIRouter(prefix="/api", tags=["accounts"])
@@ -51,8 +52,12 @@ def login(body: LoginRequest, session: DbSession) -> LoginView:
         result = auth.login(session, body.username, body.password)
     except auth.LoginRejected:
         raise HTTPException(401, "wrong username or password") from None
+    user = result.user
     return LoginView(
-        token=result.token, username=result.username, expires_at=result.expires_at
+        token=result.token,
+        username=user.username,
+        picture=picture_view(user.picture, db.upload_key(session, user.id)),
+        expires_at=result.expires_at,
     )
 
 

@@ -4,6 +4,7 @@ Responses are built field by field and never contain a Turn, so an option's effe
 cannot leak. Lessons appear only in the debrief.
 """
 
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
@@ -40,13 +41,28 @@ class ChoiceRequest(RequestBody):
     option: Literal["A", "B", "C"]
 
 
+class MedalChoice(RequestBody):
+    medal: str | None  # None must be sent, not left out
+
+
+class PictureChoice(RequestBody):
+    picture: str | None  # None must be sent, not left out
+
+
 class RegisteredView(BaseModel):
     username: str
+
+
+class PictureView(BaseModel):
+    id: str
+    name: str
+    url: str
 
 
 class LoginView(BaseModel):
     token: str
     username: str  # as typed at registration
+    picture: PictureView | None  # None: the first letter of the username
     expires_at: datetime
 
 
@@ -100,9 +116,16 @@ class Debrief(BaseModel):
     lessons: list[Lesson]
 
 
+class MedalName(BaseModel):
+    id: str
+    name: str
+    url: str
+
+
 class Result(BaseModel):
     score: int
     rank: str
+    medals: list[MedalName]  # those that this run was the first to earn
     debrief: Debrief | None  # None if the lessons of a saved run are not known
 
 
@@ -138,13 +161,37 @@ class LeaderboardEntry(BaseModel):
     mode: Literal["live", "offline"]
     story: StoryName
     you: bool  # the user who asks
+    picture: PictureView | None  # an upload as its address only
+    medal: MedalName | None  # the displayed one
+
+
+class Progress(BaseModel):
+    done: int
+    goal: int
+
+
+class MedalView(MedalName):
+    rule: str
+    earned: bool
+    progress: Progress | None  # only for a goal above 1 that is not reached
+
+
+class ProfileView(BaseModel):
+    username: str
+    runs: int  # finished ones
+    best_score: int | None  # None without runs
+    medal: MedalName | None  # the displayed one
+    picture: PictureView | None  # None: the first letter of the username
+    medals: list[MedalView]
+    pictures: list[PictureView]  # those that this user can choose
 
 
 def story_summary(story: Story) -> StorySummary:
     return StorySummary(id=story.id, title=story.title, intro=story.intro)
 
 
-def run_view(run: Run, story: Story) -> RunView:
+def run_view(run: Run, story: Story, medals: Sequence[MedalName] = ()) -> RunView:
+    """`medals` are those that a finished run was the first to earn."""
     return RunView(
         id=run.id,
         mode=run.mode,
@@ -153,7 +200,7 @@ def run_view(run: Run, story: Story) -> RunView:
         path=run.path,
         meters=meters_view(run.meters),
         turn=None if run.finished else turn_view(run.turns[-1]),
-        result=result_view(run) if run.finished else None,
+        result=result_view(run, medals) if run.finished else None,
     )
 
 
@@ -180,9 +227,14 @@ def turn_view(turn: Turn) -> TurnView:
     )
 
 
-def result_view(run: Run) -> Result:
+def result_view(run: Run, medals: Sequence[MedalName]) -> Result:
     points = score(run.meters)
-    return Result(score=points, rank=rank(points), debrief=debrief_view(run))
+    return Result(
+        score=points,
+        rank=rank(points),
+        medals=list(medals),
+        debrief=debrief_view(run),
+    )
 
 
 def debrief_view(run: Run) -> Debrief:

@@ -1,4 +1,4 @@
-"""Tables for the accounts and runs specs."""
+"""Tables for the accounts, runs and profile specs."""
 
 from datetime import UTC, datetime
 from uuid import UUID
@@ -8,6 +8,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    LargeBinary,
     MetaData,
     String,
     TypeDecorator,
@@ -54,6 +55,9 @@ class User(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     username: Mapped[str] = mapped_column(String(20))  # as typed at registration
     password_hash: Mapped[str] = mapped_column(String(255))
+    # IDs from the lists in code: a new medal or picture needs no migration.
+    medal: Mapped[str | None] = mapped_column(String(32))  # the displayed one
+    picture: Mapped[str | None] = mapped_column(String(32))  # "upload": see Upload
 
     runs: Mapped[list["Run"]] = relationship(back_populates="user")
 
@@ -72,6 +76,27 @@ class Token(Base):
         ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
     expires_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
+class Upload(Base):
+    """The uploaded picture of a user. No relationship from User, so that no query
+    loads the content by accident.
+    """
+
+    __tablename__ = "uploads"
+    __table_args__ = (
+        CheckConstraint(
+            "content_type IN ('image/png', 'image/jpeg', 'image/webp')",
+            name="content_type",
+        ),
+    )
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    key: Mapped[str] = mapped_column(String(22), unique=True, index=True)  # its address
+    content_type: Mapped[str] = mapped_column(String(10))
+    data: Mapped[bytes] = mapped_column(LargeBinary)
 
 
 class Run(Base):

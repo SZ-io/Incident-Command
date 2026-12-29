@@ -8,7 +8,7 @@ from sqlalchemy import Row, func, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from .models import Run, User
+from .models import Run, Upload, User
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +63,8 @@ def find_run(session: Session, run_id: UUID, user_id: int) -> Run | None:
 def leaderboard(session: Session) -> Sequence[Row]:
     """The best run of each user, best first. The only read of other users' runs.
 
-    It selects no path and no run ID, so they cannot leak.
+    It selects no path and no run ID, so they cannot leak, and only the address of an
+    uploaded picture.
     """
     order = (Run.score.desc(), Run.finished_at, Run.id)
     place = func.row_number().over(partition_by=Run.user_id, order_by=order)
@@ -76,9 +77,13 @@ def leaderboard(session: Session) -> Sequence[Row]:
             Run.rank,
             Run.mode,
             Run.story_id,
+            User.medal,
+            User.picture,
+            Upload.key.label("upload_key"),
         )
         .join(best, best.c.id == Run.id)
         .join(User, User.id == Run.user_id)
+        .outerjoin(Upload, Upload.user_id == Run.user_id)
         .where(best.c.place == 1)
         .order_by(*order)
         .limit(LEADERBOARD_SIZE)
