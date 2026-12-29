@@ -191,6 +191,10 @@ One click on an option, or one press of A, B or C, SHALL make the choice without
 - **WHEN** the war room is open on a touch screen
 - **THEN** "A choice is final." is visible
 
+#### Scenario: Typing in a form
+- **WHEN** a player types `abc` or "ש" in the username or password field, with any keyboard layout
+- **THEN** the letters appear in the field and no choice is made
+
 ### Requirement: No accidental second choice
 The UI SHALL send one choice at a time and ignore any other click or key until the reply is shown. It SHALL also ignore choices for 500 ms after a new turn appears, and the buttons of the debrief for 500 ms after it appears. A held key SHALL count as one press.
 
@@ -212,7 +216,7 @@ The UI SHALL send one choice at a time and ignore any other click or key until t
 - **THEN** the debrief stays open and no new run starts
 
 ### Requirement: Page refresh
-After a page refresh in the same browser tab, the UI SHALL show the same run as before: a turn with the last meter movement and the "You chose" line, or the debrief with the total changes since the start.
+After a page refresh in the same browser tab, the UI SHALL show a player who is still logged in the same run as before: a turn with the last meter movement and the "You chose" line, or the debrief with the total changes since the start.
 
 #### Scenario: Refresh in Turn 2
 - **WHEN** a player chooses A in Turn 1 of `cicd-token-leak` and refreshes the page
@@ -226,6 +230,11 @@ After a page refresh in the same browser tab, the UI SHALL show the same run as 
 - **WHEN** a player finishes `cicd-token-leak` with path A, A, C and refreshes the page
 - **THEN** the debrief shows the same score 90, rank S, results, lessons and path
 - **AND** it still shows low exposure +10, evidence +45 and speed +20
+
+#### Scenario: Refresh after the login has ended
+- **WHEN** Dana is in Turn 2, Dana's token expires and Dana refreshes the page
+- **THEN** the login screen is shown with "Your login has ended. Log in again to continue."
+- **AND** after Dana logs in, Turn 2 is shown with the last meter movement and the "You chose" line
 
 ### Requirement: Choice already counted
 When the server rejects a choice because it is not for the current turn or the run is finished, the UI SHALL load the run again, show it as it is now and say that the choice was already counted.
@@ -316,6 +325,11 @@ Before Turn 1 of every new run, the UI SHALL show a loading screen with "Loading
 - **WHEN** the browser asks for reduced motion
 - **THEN** the loading bar changes without animation, and the steps and the time stay the same
 
+#### Scenario: Login has ended
+- **WHEN** the server answers the start request with not logged in
+- **THEN** the login screen is shown at once, without waiting for the two seconds
+- **AND** after the same user logs in, the screen from before the start is shown and no new run has started
+
 ### Requirement: Debrief screen
 When a run is finished, the UI SHALL show the rank, the score out of 100, the four final results, one "Lessons from your choices" list in turn order, the path, "Play again" and "Choose a story". Exposure SHALL be shown as "Low exposure", 100 minus the raw value. Each result SHALL show its total change since the start of the run with a plus or minus sign, and nothing when the change is 0. If the starting meters are not known, no change SHALL be shown.
 
@@ -352,3 +366,31 @@ When a run is finished, the UI SHALL show the rank, the score out of 100, the fo
 #### Scenario: Lesson contains HTML
 - **WHEN** a turn title, an option or a lesson in the debrief contains `<script>alert(1)</script>`
 - **THEN** the characters are shown as text and no script runs
+
+### Requirement: Owner of the saved run
+The run that a browser tab keeps for a refresh SHALL belong to the user who played it. After a login, the UI SHALL show that run only to the same user. If another user logs in, or the saved run has no owner, the UI SHALL delete it before showing anything and open the story list.
+
+#### Scenario: Same user returns
+- **WHEN** Dana's token expires in Turn 2 of `cicd-token-leak`, after choice A, and Dana logs in again on the same tab
+- **THEN** Turn 2 is shown with uptime 90 (−5), exposure 20 (+10), evidence 70 (+20) and speed 60 (+10), and the "You chose A" line
+
+#### Scenario: Different user logs in
+- **WHEN** Dana's token expires in Turn 2 and Omer logs in on the same tab
+- **THEN** Omer sees the story list and nothing of Dana's run
+- **AND** the tab no longer holds Dana's run
+
+#### Scenario: Server lost the run in the meantime
+- **WHEN** Dana's token expires in Turn 2, the server restarts and Dana logs in again
+- **THEN** the "This run is no longer available" screen is shown
+
+#### Scenario: Saved run without an owner
+- **WHEN** the tab holds a run that was saved before accounts existed, and Dana logs in
+- **THEN** that run is deleted and the story list is shown
+
+### Requirement: Login ends during a run
+When the server rejects a choice because the player is not logged in, the UI SHALL add "That choice was not counted." to the message on the login screen. After the same user logs in, it SHALL show the run at the same turn and SHALL NOT send the choice again.
+
+#### Scenario: Choice with an expired token
+- **WHEN** Dana's token expires in Turn 2 and Dana chooses B
+- **THEN** the login screen shows "Your login has ended. Log in again to continue. That choice was not counted."
+- **AND** after Dana logs in, Turn 2 is shown with path A, and Dana can choose again

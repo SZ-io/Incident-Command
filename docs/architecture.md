@@ -17,7 +17,7 @@ What exists now. Planned work is in [roadmap.md](roadmap.md); exact behaviour is
 
 ## How the parts connect
 
-An offline run, from a client and back. The browser does not send a token yet: it gets its login screen in #19, and until then it cannot start a run.
+An offline run, from a client such as the browser UI and back.
 
 ```mermaid
 sequenceDiagram
@@ -56,13 +56,13 @@ For each choice:
 3. The store locks, finds the run of this user and lets `app/game` check the choice and compute the new meters. The route's code adds the next turn from the story. Only then is the new run stored.
 4. `schemas.py` builds the response. It leaves out the meter changes, and the lessons until the debrief.
 
-The browser UI is plain JavaScript without a build step ([ADR 0008](adr/0008-browser-ui-without-a-build-step.md)). It uses the same four API routes as any other client:
+The browser UI is plain JavaScript without a build step ([ADR 0008](adr/0008-browser-ui-without-a-build-step.md)). It uses the same API routes as any other client:
 
-- `api.js` is the only script that sends requests.
+- `api.js` is the only script that sends requests, and the only one that knows the token. It keeps the token and the username in `sessionStorage`, sends the token as `Authorization: Bearer`, and deletes both on logout or when the server refuses the token (401).
 - `screens.js` builds each screen from the API's answer, as plain text.
-- `app.js` handles clicks, keys and moves between screens. It keeps three things in `sessionStorage`, so they survive a refresh: the current run, the run before the last choice (for the meter movement) and the starting meters (for the total changes in the debrief).
+- `app.js` handles the login form, clicks, keys and moves between screens. It has a copy of the username and password rules, and a test compares it with `app/auth`. It keeps four things in `sessionStorage`, so they survive a refresh: the current run, the run before the last choice (for the meter movement), the starting meters (for the total changes in the debrief) and the run's owner. After a login, a run of another user is deleted before anything is shown.
 
-[mockup/screens.html](mockup/screens.html) is the approved design: open it in a browser to see the look and texts. It is a reference, not part of the app.
+[mockup/screens.html](mockup/screens.html) is the approved design: open it in a browser to see the look and texts. It has no login screen or account row, because they were added later. It is a reference, not part of the app.
 
 Runs live in the memory of one server process, not in the database ([ADR 0007](adr/0007-runs-in-memory.md)). The database holds users and login tokens ([ADR 0009](adr/0009-random-tokens-in-the-database.md)). Finished runs are not saved yet (#17).
 

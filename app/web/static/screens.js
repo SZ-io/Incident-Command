@@ -1,5 +1,6 @@
 // Builds each screen from data. Every text goes through el(), which uses textContent.
-// Buttons carry data-act (and data-option or data-story); app.js handles the clicks.
+// Buttons carry data-act (and data-option, data-story or data-mode); app.js handles the
+// clicks.
 
 const METERS = {
   uptime: "How much of the service stays available. Higher is better.",
@@ -53,14 +54,22 @@ function decoration(tag, text) {
   return node;
 }
 
+/** `mode` is the run mode, or null for no badge. */
 function topBar(mode, right, name = "INCIDENT COMMAND // WAR ROOM") {
-  const badge = el("span", "badge", mode === "live" ? "LIVE AI" : "OFFLINE");
+  const badge = mode && el("span", "badge", mode === "live" ? "LIVE AI" : "OFFLINE");
   return el(
     "header",
     "bar",
     el("h1", "", name),
     el("span", "", badge, right),
   );
+}
+
+/** Above every screen of a logged-in player. Links to other pages go before the name. */
+function accountRow(username, disabled) {
+  const logOut = button("link", "logout", {}, "Log out");
+  logOut.disabled = disabled;
+  return el("div", "account", el("span", "", username), logOut);
 }
 
 // Meters
@@ -165,6 +174,137 @@ function runMessage(message, run) {
 
 // Screens. Each returns the page title and the content.
 
+const ACCESS = {
+  login: {
+    title: "Log in",
+    submit: "Log in",
+    waiting: "Logging in...",
+    passwordKind: "current-password",
+    usernameHint: [],
+    passwordHint: [],
+    otherMode: "register",
+    question: "New here?",
+  },
+  register: {
+    title: "Create an account",
+    submit: "Create account",
+    waiting: "Creating account...",
+    passwordKind: "new-password",
+    usernameHint: ["3-20 characters: A-Z, a-z, 0-9 and _"],
+    passwordHint: [
+      "8-64 characters. Spaces count.",
+      "There is no password reset, so keep it safe.",
+    ],
+    otherMode: "login",
+    question: "Have an account?",
+  },
+};
+
+/** A label, an input, its hint lines and a place for its error. */
+function field(name, labelText, { type, value = "", autocomplete, hint }) {
+  const label = el("label", "", labelText);
+  label.htmlFor = name;
+  const input = el("input", "");
+  Object.assign(input, { id: name, name, type, value, autocomplete });
+  const hints = el("div", "hint", ...hint.map((line) => el("p", "", line)));
+  hints.id = `${name}-hint`;
+  const error = el("p", "error");
+  error.id = `${name}-error`;
+  input.setAttribute("aria-describedby", `${hints.id} ${error.id}`);
+  return {
+    input,
+    node: el("div", "field", label, input, hints, error),
+    setError(text = "") {
+      error.textContent = text;
+      if (text) input.setAttribute("aria-invalid", "true");
+      else input.removeAttribute("aria-invalid");
+    },
+  };
+}
+
+/**
+ * The login screen. `mode` is "login" or "register".
+ * waiting() is for a request on its way, and fail() shows what went wrong.
+ */
+export function access(mode, { username, password, message } = {}) {
+  const words = ACCESS[mode];
+  const name = field("username", "Username", {
+    type: "text",
+    value: username,
+    autocomplete: "username",
+    hint: words.usernameHint,
+  });
+  name.input.autocapitalize = "none";
+  name.input.spellcheck = false;
+  const secret = field("password", "Password", {
+    type: "password",
+    value: password,
+    autocomplete: words.passwordKind,
+    hint: words.passwordHint,
+  });
+
+  const reveal = el("input", "");
+  reveal.type = "checkbox";
+  reveal.addEventListener("change", () => {
+    secret.input.type = reveal.checked ? "text" : "password";
+  });
+
+  const submit = el("button", "go", words.submit);
+  submit.type = "submit";
+  const { otherMode } = words;
+  const change = button("link", "access", { mode: otherMode }, ACCESS[otherMode].title);
+
+  const form = el(
+    "form",
+    "",
+    name.node,
+    secret.node,
+    el("label", "reveal", reveal, "Show password"),
+    submit,
+    el("p", "other", words.question, " ", change),
+  );
+  form.noValidate = true; // app.js checks the fields
+  form.dataset.mode = mode;
+
+  const general = focusTarget(el("p", "say"));
+  const box = el("div", "access", focusTarget(el("h2", "", words.title)), form);
+
+  function say(text = "") {
+    general.textContent = text;
+    if (text) box.prepend(general);
+    else general.remove();
+  }
+
+  function setState({ isWaiting, errors = {} }) {
+    say(errors.general);
+    name.setError(errors.username);
+    secret.setError(errors.password);
+    name.input.readOnly = secret.input.readOnly = isWaiting;
+    submit.disabled = change.disabled = isWaiting;
+    submit.textContent = isWaiting ? words.waiting : words.submit;
+  }
+
+  say(message);
+  return {
+    title: words.title,
+    content: [topBar(null, "STANDBY", "INCIDENT COMMAND // ACCESS"), box],
+    waiting: () => setState({ isWaiting: true }),
+    /** `focus` is "username" or "password", or nothing for the general message. */
+    fail({ focus, ...errors }) {
+      setState({ isWaiting: false, errors });
+      const target = { username: name.input, password: secret.input }[focus] ?? general;
+      target.focus();
+      if (target === secret.input && errors.general) target.select();
+    },
+    /** Replaces the general message if it is still `from`. Returns whether it did. */
+    notice(from, to) {
+      if (!general.isConnected || general.textContent !== from) return false;
+      general.textContent = to;
+      return true;
+    },
+  };
+}
+
 export function picker(stories) {
   const story = ({ id, title, intro }) =>
     el(
@@ -222,6 +362,7 @@ export function loading() {
         ),
       ),
     ],
+    waits: true, // a request is on its way, so "Log out" is disabled
     steps: LOADING_STEPS.length,
     progress(done) {
       marks.forEach((mark, i) => {
@@ -403,10 +544,14 @@ export function offline() {
   };
 }
 
-/** Put a screen on the page. A message comes before the heading, so it gets the focus. */
-export function show(game, screen, moveFocus) {
+/**
+ * Put a screen on the page, under the account row if `username` is not null.
+ * A message comes before the heading, so it gets the focus.
+ */
+export function show(game, screen, moveFocus, username) {
   const win = el("div", "win", ...screen.content);
   game.replaceChildren(win);
+  if (username) game.prepend(accountRow(username, Boolean(screen.waits)));
   document.title = `${screen.title} - Incident Command`;
   for (const fill of win.querySelectorAll("[data-width]")) {
     fill.getBoundingClientRect(); // draw the old width first, so the bar moves

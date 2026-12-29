@@ -2,7 +2,7 @@
 
 **Context:** saved runs, the leaderboard and the live-run limit need to know who sends a request. A login lasts 24 hours, and logging out must end it at once.
 
-**Decision:** a login gives a random token (`secrets.token_urlsafe(32)`). The database keeps only its SHA-256, the user and the expiry time. The client sends the token in the header `Authorization: Bearer`. The browser UI (#19) will keep it in `sessionStorage`.
+**Decision:** a login gives a random token (`secrets.token_urlsafe(32)`). The database keeps only its SHA-256, the user and the expiry time. The client sends the token in the header `Authorization: Bearer`. The browser UI (#19) keeps it in `sessionStorage`.
 
 **Alternatives:**
 - A signed JWT needs no query, but it needs a secret and another dependency, and logout would only delete the browser's copy.

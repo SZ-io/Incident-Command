@@ -1,4 +1,4 @@
-// The game flow: which screen is shown, the saved run, clicks and keys.
+// The game flow: which screen is shown, the login form, the saved run, clicks and keys.
 
 import * as api from "./api.js";
 import * as screens from "./screens.js";
@@ -9,12 +9,22 @@ const PAUSE_MS = 500; // a new screen ignores input, so a double click counts on
 const STEP_MS = 450; // each loading step
 const LOADED_MS = 300; // the finished loading screen, before Turn 1
 
+// The browser's copy of the rules in app/auth/accounts.py. A test compares them.
+const USERNAME = /^[A-Za-z0-9_]{3,20}$/;
+const PASSWORD_MIN = 8;
+const PASSWORD_MAX = 64;
+
+const LOGIN_ENDED = "Your login has ended. Log in again to continue.";
+const LOGGED_OUT = "You are logged out.";
+
 const game = document.getElementById("game");
 const status = document.getElementById("status");
 
 let run = null; // the run on screen
 let previous = null; // the run before the last choice, or null
 let startMeters = null; // the meters at the start of the run, or null if not known
+let owner = null; // the username of the player of this run
+let access = null; // the last login screen that was shown
 let choiceFailed = false; // a choice got no answer and the run was not read since
 let busy = false; // a request is on its way
 let shownAt = 0;
@@ -25,7 +35,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // Showing a screen
 
 function show(screen, { spoken = "", isError = false } = {}) {
-  screens.show(game, screen, isError || !firstScreen);
+  screens.show(game, screen, isError || !firstScreen, api.username());
   status.textContent = spoken;
   firstScreen = false;
   shownAt = performance.now();
@@ -53,6 +63,7 @@ function accept(next, message) {
   }
   if (!next.path) startMeters = next.meters;
   run = next;
+  owner = api.username();
   choiceFailed = false;
   save();
   showRun(message);
@@ -72,13 +83,13 @@ function showFailure() {
 
 function save() {
   try {
-    const saved = { run, previous, start: startMeters };
+    const saved = { run, previous, start: startMeters, user: owner };
     sessionStorage.setItem(SAVED, JSON.stringify(saved));
   } catch {}
 }
 
 function forget() {
-  run = previous = startMeters = null;
+  run = previous = startMeters = owner = null;
   choiceFailed = false;
   try {
     sessionStorage.removeItem(SAVED);
@@ -89,7 +100,7 @@ function restore() {
   try {
     const saved = JSON.parse(sessionStorage.getItem(SAVED));
     if (saved.run.id && saved.run.story.id && typeof saved.run.path === "string") {
-      ({ run, previous, start: startMeters = null } = saved);
+      ({ run, previous, start: startMeters = null, user: owner = null } = saved);
       return;
     }
   } catch {}
@@ -113,7 +124,8 @@ async function loadRun(message) {
     accept(await api.readRun(run.id), message);
   } catch (error) {
     // 422: the saved ID is damaged.
-    if (error.status === 404 || error.status === 422) showLost();
+    if (error.status === 401) loginEnded();
+    else if (error.status === 404 || error.status === 422) showLost();
     else showFailure();
   }
 }
@@ -136,7 +148,8 @@ async function start(storyId) {
     forget();
     accept(next);
   } catch (error) {
-    if (error.status === 404) {
+    if (error.status === 401) loginEnded();
+    else if (error.status === 404) {
       forget();
       await loadPicker();
     } else showFailure();
@@ -151,6 +164,7 @@ async function choose(button) {
   ]);
   if (reply.status === "fulfilled") return accept(reply.value);
   const { status: code } = reply.reason;
+  if (code === 401) return loginEnded("That choice was not counted.");
   if (code === 404) return showLost();
   choiceFailed = true;
   // Never send the choice again: it may have been counted.
@@ -160,6 +174,110 @@ async function choose(button) {
 
 const loadCurrent = () => (run ? loadRun() : loadPicker());
 
+// Login, registration and logout. The password is never kept: it is only in the form.
+
+function showAccess(mode, options = {}) {
+  access = screens.access(mode, options);
+  show(access, { isError: Boolean(options.message) });
+}
+
+function showErrors(errors) {
+  access.fail(errors);
+  status.textContent = errors.general ?? "";
+}
+
+/** The broken rules, or null. The server checks them again. */
+function brokenRules(mode, username, password) {
+  const errors = {};
+  if (mode === "register") {
+    const length = [...password].length; // characters, as the server counts them
+    if (!USERNAME.test(username)) {
+      errors.username = "Use 3-20 characters: A-Z, a-z, 0-9 and _.";
+    }
+    if (length < PASSWORD_MIN || length > PASSWORD_MAX) {
+      errors.password = "Use 8-64 characters.";
+    }
+  } else {
+    if (!username) errors.username = "Enter your username.";
+    if (!password) errors.password = "Enter your password.";
+  }
+  const [focus] = Object.keys(errors); // the username comes first
+  return focus ? { ...errors, focus } : null;
+}
+
+/** What to show for a failed request of the login screen. */
+function refusal(mode, code) {
+  if (mode === "login" && code === 401) {
+    return { general: "Wrong username or password.", focus: "password" };
+  }
+  if (mode === "register" && code === 409) {
+    return {
+      username: "This username is taken. Choose another, or log in if it is yours.",
+      focus: "username",
+    };
+  }
+  if (code === 422) {
+    return {
+      general:
+        "The server did not accept this username or password. Check the rules.",
+      focus: "username",
+    };
+  }
+  if (code !== null) return { general: "The server had a problem. Try again." };
+  const lost = mode === "register" ? " Your account may already exist." : "";
+  return { general: `Can't reach the server. Try again.${lost}` };
+}
+
+async function submit(form) {
+  const { mode } = form.dataset;
+  const username = form.elements.username.value.trim();
+  const password = form.elements.password.value;
+  status.textContent = "";
+  const errors = brokenRules(mode, username, password);
+  if (errors) return showErrors(errors);
+
+  access.waiting();
+  let registered = false;
+  try {
+    if (mode === "register") {
+      await api.register(username, password);
+      registered = true;
+    }
+    await api.logIn(username, password);
+  } catch (error) {
+    if (!registered) return showErrors(refusal(mode, error.status));
+    const message = "Your account was created. Log in to continue.";
+    return showAccess("login", { username, password, message });
+  }
+  await enter();
+}
+
+/** After a login: the saved run is shown only to the user who played it. */
+function enter() {
+  if (owner !== api.username()) forget();
+  return loadCurrent();
+}
+
+/** The server refused the token. The run stays saved, for the same user. */
+function loginEnded(extra) {
+  showAccess("login", { message: extra ? `${LOGIN_ENDED} ${extra}` : LOGIN_ENDED });
+}
+
+/** Does not wait for the server, so the next user can log in at once. */
+function logOut() {
+  const reply = api.logOut();
+  forget();
+  showAccess("login", { message: LOGGED_OUT });
+  const shown = access;
+  reply.then((ended) => {
+    if (ended) return;
+    const message =
+      "You are logged out in this tab. The server could not be reached, " +
+      "so this login ends by itself within 24 hours.";
+    if (shown.notice(LOGGED_OUT, message)) status.textContent = message;
+  });
+}
+
 const actions = {
   start: (button) => start(button.dataset.story),
   choose,
@@ -168,19 +286,27 @@ const actions = {
     forget();
     return loadPicker();
   },
+  access: (button) =>
+    showAccess(button.dataset.mode, { username: game.querySelector("#username").value }),
+  logout: logOut,
 };
 
 // Input
 
-async function act(button) {
-  if (busy || performance.now() - shownAt < PAUSE_MS) return;
+/** Input is ignored until `action` is done. */
+async function whileBusy(action) {
   busy = true;
-  for (const other of game.querySelectorAll("button")) other.disabled = true;
   try {
-    await actions[button.dataset.act](button);
+    await action();
   } finally {
     busy = false;
   }
+}
+
+function act(button) {
+  if (busy || performance.now() - shownAt < PAUSE_MS) return;
+  for (const other of game.querySelectorAll("button")) other.disabled = true;
+  whileBusy(() => actions[button.dataset.act](button));
 }
 
 /** The printed letter, or the key's position on a layout without Latin letters. */
@@ -190,18 +316,23 @@ function letterOf(event) {
 }
 
 game.addEventListener("click", (event) => {
-  const button = event.target.closest("button");
+  const button = event.target.closest("button[data-act]"); // not the form's submit button
   if (button) act(button);
+});
+
+game.addEventListener("submit", (event) => {
+  event.preventDefault();
+  // No pause after a new screen: a password manager can submit at once.
+  if (!busy) whileBusy(() => submit(event.target));
 });
 
 addEventListener("keydown", (event) => {
   if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.target instanceof HTMLInputElement) return; // typing in the login form
   const letter = letterOf(event);
   const button = letter && game.querySelector(`[data-option="${letter}"]:enabled`);
   if (button) act(button);
 });
 
 restore();
-busy = true;
-await loadCurrent();
-busy = false;
+await whileBusy(() => (api.username() ? enter() : showAccess("login")));
