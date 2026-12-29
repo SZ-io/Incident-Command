@@ -4,9 +4,11 @@
 
 A 3-turn incident-response game, built with FastAPI and Postgres as a HIT course project. Code validates every turn and computes the score.
 
-**Now:** one offline story is playable in the browser, with no API key and no login. **Planned:** login, saved runs and a leaderboard (M2), then turns written live by an AI (M3). See the [roadmap](docs/roadmap.md).
+**Now:** the API has accounts, login and one offline story, with no API key needed. **The browser game cannot be played until its login screen is added in [#19](https://github.com/SZ-io/Incident-Command/issues/19).** **Planned:** the login screen, saved runs and a leaderboard (M2), then turns written live by an AI (M3). See the [roadmap](docs/roadmap.md).
 
 ## How to play
+
+This describes the browser game, which needs the login screen of #19.
 
 You are the Incident Commander. Start the server ([Development](#development)), open `http://127.0.0.1:8000/` and pick a story.
 
@@ -35,13 +37,13 @@ git clone https://github.com/SZ-io/Incident-Command.git
 cd Incident-Command
 uv sync                                # create .venv and install dependencies
 uv run pre-commit install              # enable secret scanning and ruff on commit
-uv run alembic upgrade head            # create or update the database tables
+uv run alembic upgrade head            # required before running: create or update the tables
 uv run uvicorn app.main:app --reload   # run: http://127.0.0.1:8000/
 uv run pytest                          # test
 uv run ruff check .                    # lint
 ```
 
-The database is set by `DATABASE_URL` in `.env` (Postgres, for example Neon). If it is empty, a local SQLite file is used.
+The database is set by `DATABASE_URL` in `.env` (Postgres, for example Neon). If it is empty, a local SQLite file is used. The migration (`alembic upgrade head`) is required before the first run and after every update that adds a migration: without it, registering and logging in fail.
 
 ## Docs
 

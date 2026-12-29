@@ -6,12 +6,21 @@ Tie each run to a logged-in user, save finished runs, and show them in "My runs"
 ## Requirements
 
 ### Requirement: Login required to play
-The system SHALL allow only logged-in users to start or continue a run, in both live and offline mode.
+The system SHALL allow only logged-in users to start, read or continue a run, in both live and offline mode. The list of stories SHALL be public.
 
 #### Scenario: Check 4 - starting without login
 - **WHEN** a visitor who is not logged in tries to start a run
 - **THEN** the request is rejected as not logged in
 - **AND** no run is created
+
+#### Scenario: Reading or continuing without login
+- **WHEN** a visitor who is not logged in tries to read a run in progress or make a choice in it
+- **THEN** the request is rejected as not logged in
+- **AND** the run is unchanged
+
+#### Scenario: Story list without login
+- **WHEN** a visitor who is not logged in opens the list of stories
+- **THEN** the list is returned
 
 ### Requirement: Saving a finished run
 The system SHALL save exactly one record when a run finishes, holding the user, path, final meters, score, rank, mode (live or offline) and time. The time SHALL be the finish date and time in UTC. The debrief text SHALL NOT be saved.
@@ -28,7 +37,7 @@ The system SHALL save exactly one record when a run finishes, holding the user, 
 - **AND** its path, meters and score are those of the first submission
 
 ### Requirement: Private runs
-The system SHALL give a user access only to their own runs, both in "My runs" and when playing a run in progress.
+The system SHALL give a user access only to their own runs, both in "My runs" and when playing a run in progress. To any other user, a run SHALL look the same as a run that does not exist.
 
 #### Scenario: Check 6 - my runs
 - **WHEN** two users have each finished runs and one of them opens "My runs"
@@ -38,6 +47,7 @@ The system SHALL give a user access only to their own runs, both in "My runs" an
 #### Scenario: Another user's run in progress
 - **WHEN** a user tries to read or make a choice in a run that belongs to another user
 - **THEN** the request is rejected and the run is unchanged
+- **AND** the answer is the same as for a run that does not exist
 
 ### Requirement: Leaderboard
 The system SHALL provide a leaderboard of every finished run, live and offline together, sorted by score, highest first. Runs with equal scores SHALL be ordered by earlier finish time. The leaderboard SHALL show the top 20 runs, each with its username, score and mode, and only to logged-in users.
