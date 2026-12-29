@@ -1,6 +1,7 @@
-"""Runs in progress, kept in this process's memory (docs/adr/0007-runs-in-memory.md)."""
+"""Runs being played, kept in this process's memory (docs/adr/0007-runs-in-memory.md)."""
 
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from threading import Lock
 from uuid import UUID
 
@@ -16,34 +17,48 @@ class RunNotFound(Exception):
     """
 
 
+@dataclass
+class _Entry:
+    run: Run
+    lock: Lock = field(default_factory=Lock)  # held while this run changes
+
+
 class RunStore:
+    """The shared lock only covers finding, adding and dropping entries.
+
+    It is never held during a change, which can include a slow save, and never taken
+    while holding a run's lock. So one run cannot hold up another, and no two locks
+    wait for each other.
+    """
+
     def __init__(self) -> None:
-        self._runs: dict[UUID, Run] = {}  # oldest first
+        self._entries: dict[UUID, _Entry] = {}  # oldest first
         self._lock = Lock()
 
     def add(self, run: Run) -> None:
         """Store a new run, and drop the oldest one if there are too many."""
         with self._lock:
-            self._runs[run.id] = run
-            if len(self._runs) > MAX_RUNS:
-                del self._runs[next(iter(self._runs))]
+            self._entries[run.id] = _Entry(run)
+            if len(self._entries) > MAX_RUNS:
+                del self._entries[next(iter(self._entries))]
 
     def get(self, run_id: UUID, user_id: int) -> Run:
-        with self._lock:
-            return self._find(run_id, user_id)
+        """The run as it is now. Never waits for a change."""
+        return self._find(run_id, user_id).run
 
     def update(self, run_id: UUID, user_id: int, change: Callable[[Run], Run]) -> Run:
         """Replace the run with change(run). If change raises, nothing is stored.
 
-        The lock is held throughout, so two updates never start from the same run.
+        The run's lock is held throughout, so two updates never start from the same run.
         """
-        with self._lock:
-            run = change(self._find(run_id, user_id))
-            self._runs[run_id] = run
-            return run
+        entry = self._find(run_id, user_id)
+        with entry.lock:
+            entry.run = change(entry.run)
+            return entry.run
 
-    def _find(self, run_id: UUID, user_id: int) -> Run:
-        run = self._runs.get(run_id)
-        if run is None or run.user_id != user_id:
-            raise RunNotFound(run_id)
-        return run
+    def _find(self, run_id: UUID, user_id: int) -> _Entry:
+        with self._lock:
+            entry = self._entries.get(run_id)
+            if entry is None or entry.run.user_id != user_id:
+                raise RunNotFound(run_id)
+            return entry

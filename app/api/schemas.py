@@ -57,8 +57,8 @@ class StorySummary(BaseModel):
 
 
 class StoryName(BaseModel):
-    id: str
-    title: str
+    id: str | None  # None for a live run
+    title: str | None  # None for a live run, or if the story was removed
 
 
 class MetersView(BaseModel):
@@ -103,7 +103,7 @@ class Debrief(BaseModel):
 class Result(BaseModel):
     score: int
     rank: str
-    debrief: Debrief
+    debrief: Debrief | None  # None if the lessons of a saved run are not known
 
 
 class RunView(BaseModel):
@@ -115,6 +115,18 @@ class RunView(BaseModel):
     meters: MetersView
     turn: TurnView | None  # None when finished
     result: Result | None  # None while playing
+
+
+class SavedRunSummary(BaseModel):
+    """One entry of My runs."""
+
+    id: UUID
+    finished_at: datetime
+    story: StoryName
+    mode: Literal["live", "offline"]
+    score: int
+    rank: str
+    path: str
 
 
 def story_summary(story: Story) -> StorySummary:
@@ -159,6 +171,10 @@ def turn_view(turn: Turn) -> TurnView:
 
 def result_view(run: Run) -> Result:
     points = score(run.meters)
+    return Result(score=points, rank=rank(points), debrief=debrief_view(run))
+
+
+def debrief_view(run: Run) -> Debrief:
     lessons = [
         Lesson(
             turn=turn.turn,
@@ -171,4 +187,4 @@ def result_view(run: Run) -> Result:
         for option in turn.options
         if option.id == chosen
     ]
-    return Result(score=points, rank=rank(points), debrief=Debrief(lessons=lessons))
+    return Debrief(lessons=lessons)

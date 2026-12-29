@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from helpers import at_the_same_moment
 
 from app.api import RunNotFound, RunStore, current_user
-from app.db import User
+from app.db import Base, Session, User
 from app.game import ChoiceRejected, Run
 from app.main import app
 from app.stories import StoryRejected, load_stories
@@ -22,13 +22,22 @@ USER_ID = 7
 
 @pytest.fixture(autouse=True)
 def logged_in(monkeypatch) -> None:
-    """Every request comes from one user, with no token and no database."""
+    """Every request comes from one user, with no token."""
     user = User(id=USER_ID, username="Dana")
     monkeypatch.setitem(app.dependency_overrides, current_user, lambda: user)
 
 
 @pytest.fixture
-def client() -> Iterator[TestClient]:
+def user_in_database(engine) -> None:
+    """The tables and that user, because a finished run is saved."""
+    Base.metadata.create_all(engine)  # faster than the migrations
+    with Session(engine) as session:
+        session.add(User(id=USER_ID, username="Dana", password_hash="hash"))
+        session.commit()
+
+
+@pytest.fixture
+def client(user_in_database) -> Iterator[TestClient]:
     with TestClient(app) as client:  # runs the startup, so every test gets a new store
         yield client
 
@@ -369,7 +378,7 @@ def test_two_runs_do_not_affect_each_other(client):
     assert read(client, first["id"]) == after
 
 
-def test_restart_loses_a_run_in_progress():
+def test_restart_loses_a_run_in_progress(user_in_database):
     with TestClient(app) as client:
         run = play(client, "A")[-1]
     with TestClient(app) as client:

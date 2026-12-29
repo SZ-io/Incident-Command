@@ -9,11 +9,17 @@ from hashlib import sha256
 from uuid import uuid4
 
 import pytest
-from alembic import command
 from argon2 import Type, extract_parameters
 from argon2.exceptions import InvalidHashError
 from fastapi.testclient import TestClient
-from helpers import ALEMBIC, at_the_same_moment
+from helpers import (
+    PASSWORD,
+    at_the_same_moment,
+    bearer,
+    login,
+    new_login,
+    register,
+)
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -22,15 +28,8 @@ from app.auth import passwords
 from app.db import Token, User
 from app.main import app
 
-PASSWORD = "correct-horse"
 STORY_ID = "cicd-token-leak"
 JSON = {"Content-Type": "application/json"}
-
-
-@pytest.fixture
-def database(engine):
-    command.upgrade(ALEMBIC, "head")
-    return engine
 
 
 @pytest.fixture
@@ -43,26 +42,6 @@ def client(database) -> Iterator[TestClient]:
 def session(database) -> Iterator[Session]:
     with Session(database) as session:
         yield session
-
-
-def register(client: TestClient, username: str = "Dana", password: str = PASSWORD):
-    return client.post(
-        "/api/register", json={"username": username, "password": password}
-    )
-
-
-def login(client: TestClient, username: str = "Dana", password: str = PASSWORD):
-    return client.post("/api/login", json={"username": username, "password": password})
-
-
-def bearer(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"}
-
-
-def new_login(client: TestClient, username: str = "Dana") -> dict[str, str]:
-    """Register this user and log in. Returns the header with the token."""
-    assert register(client, username).status_code == 201
-    return bearer(login(client, username).json()["token"])
 
 
 def start(client: TestClient, headers: dict[str, str] | None = None):

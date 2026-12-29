@@ -1,6 +1,6 @@
 // Builds each screen from data. Every text goes through el(), which uses textContent.
-// Buttons carry data-act (and data-option, data-story or data-mode); app.js handles the
-// clicks.
+// Buttons carry data-act (and data-option, data-story, data-run or data-mode); app.js
+// handles the clicks.
 
 const METERS = {
   uptime: "How much of the service stays available. Higher is better.",
@@ -54,9 +54,12 @@ function decoration(tag, text) {
   return node;
 }
 
+const modeBadge = (mode) =>
+  el("span", "badge", mode === "live" ? "LIVE AI" : "OFFLINE");
+
 /** `mode` is the run mode, or null for no badge. */
 function topBar(mode, right, name = "INCIDENT COMMAND // WAR ROOM") {
-  const badge = mode && el("span", "badge", mode === "live" ? "LIVE AI" : "OFFLINE");
+  const badge = mode && modeBadge(mode);
   return el(
     "header",
     "bar",
@@ -68,8 +71,9 @@ function topBar(mode, right, name = "INCIDENT COMMAND // WAR ROOM") {
 /** Above every screen of a logged-in player. Links to other pages go before the name. */
 function accountRow(username, disabled) {
   const logOut = button("link", "logout", {}, "Log out");
-  logOut.disabled = disabled;
-  return el("div", "account", el("span", "", username), logOut);
+  const runs = button("link", "runs", {}, "My runs");
+  runs.disabled = logOut.disabled = disabled;
+  return el("div", "account", runs, el("span", "", username), logOut);
 }
 
 // Meters
@@ -362,7 +366,7 @@ export function loading() {
         ),
       ),
     ],
-    waits: true, // a request is on its way, so "Log out" is disabled
+    waits: true, // a request is on its way, so the account row is disabled
     steps: LOADING_STEPS.length,
     progress(done) {
       marks.forEach((mark, i) => {
@@ -430,6 +434,38 @@ export function warRoom(run, previous, message) {
 // The debrief. results() and lessons() take plain data, so other screens can use them.
 
 const chip = (turn, option) => el("span", "chip", `T${turn}: ${option}`);
+const chips = (path) => [...path].map((option, i) => chip(i + 1, option));
+
+function rankBox(rank) {
+  const box = el("div", `rank ${RANK_COLOR[rank]}`, rank);
+  box.setAttribute("role", "img");
+  box.setAttribute("aria-label", `Rank ${rank}`);
+  return box;
+}
+
+/** The rank, the score and how it is computed. `heading` is the score's element. */
+const scoreHead = (rank, heading, start) =>
+  el(
+    "div",
+    "head",
+    rankBox(rank),
+    el(
+      "div",
+      "",
+      heading,
+      el(
+        "p",
+        "dim",
+        "The average of the four results below. S from 90, A from 75, B from 60.",
+        start ? " The + and − show the change since the start." : "",
+      ),
+    ),
+  );
+
+const scoreHeading = ({ score, rank }) =>
+  el("h2", RANK_COLOR[rank], `FINAL SCORE ${score} / 100`);
+
+const pathLine = (path) => el("p", "path", "YOUR PATH ", ...chips(path));
 
 /** The four final results, higher is better. `start` is the starting meters, or null. */
 function results(meters, start) {
@@ -450,7 +486,14 @@ function results(meters, start) {
   return el("ul", "fin", ...Object.keys(METERS).map(result));
 }
 
-function lessons(list) {
+const NO_LESSONS = {
+  offline:
+    "The lessons are not shown because this story was changed or removed after the run.",
+  live: "The debrief of a live run is not saved.",
+};
+
+/** `debrief` is null for some saved runs. `mode` decides what is said about it. */
+function lessons(debrief, mode) {
   const entry = ({ turn, title, option, text, lesson }) =>
     el(
       "li",
@@ -462,40 +505,24 @@ function lessons(list) {
     "section",
     "less",
     el("p", "label g", "LESSONS FROM YOUR CHOICES"),
-    el("ol", "", ...list.map(entry)),
+    debrief
+      ? el("ol", "", ...debrief.lessons.map(entry))
+      : el("p", "none", NO_LESSONS[mode]),
   );
 }
 
 /** `start` is the starting meters, or null if this tab does not know them. */
 export function debrief(run, start, message) {
-  const { score, rank, debrief } = run.result;
-  const rankBox = el("div", `rank ${RANK_COLOR[rank]}`, rank);
-  rankBox.setAttribute("role", "img");
-  rankBox.setAttribute("aria-label", `Rank ${rank}`);
+  const { result } = run;
   return {
     title: "Post-incident debrief",
     content: [
       topBar(run.mode, "INCIDENT CLOSED", "POST-INCIDENT DEBRIEF"),
       runMessage(message, run),
-      el(
-        "div",
-        "head",
-        rankBox,
-        el(
-          "div",
-          "",
-          focusTarget(el("h2", RANK_COLOR[rank], `FINAL SCORE ${score} / 100`)),
-          el(
-            "p",
-            "dim",
-            "The average of the four results below. S from 90, A from 75, B from 60.",
-            start ? " The + and − show the change since the start." : "",
-          ),
-        ),
-      ),
+      scoreHead(result.rank, focusTarget(scoreHeading(result)), start),
       results(run.meters, start),
-      lessons(debrief.lessons),
-      el("p", "path", "YOUR PATH ", ...[...run.path].map((option, i) => chip(i + 1, option))),
+      lessons(result.debrief, run.mode),
+      pathLine(run.path),
       el(
         "div",
         "acts",
@@ -509,6 +536,96 @@ export function debrief(run, start, message) {
 /** What the status line reads out: the rank box comes before the focused heading. */
 export const spokenResult = ({ result }) =>
   `Incident closed. Score ${result.score}, rank ${result.rank}.`;
+
+// My runs and one saved run
+
+const MY_RUNS = "INCIDENT COMMAND // MY RUNS";
+const FINISHED_AT = new Intl.DateTimeFormat("en-GB", {
+  dateStyle: "medium",
+  timeStyle: "short",
+}); // in the computer's time zone
+
+/** A live run has no story, and a removed story has no title. */
+const runTitle = ({ mode, story }) =>
+  mode === "live" ? "Live incident" : (story.title ?? story.id);
+
+function runEntry(run) {
+  const title = runTitle(run);
+  const time = FINISHED_AT.format(new Date(run.finished_at));
+  const when = el("time", "", time);
+  when.dateTime = run.finished_at;
+  return el(
+    "li",
+    "",
+    rankBox(run.rank),
+    el("p", "points", `${run.score} / 100`),
+    el("h3", "", title),
+    modeBadge(run.mode),
+    el("div", "when", when, el("p", "chips", ...chips(run.path))),
+    button("go alt", "open", { run: run.id }, "Open", el("span", "sr", ` ${title}, ${time}`)),
+  );
+}
+
+export function myRuns(runs) {
+  const list = [
+    el("p", "dim", "Your finished runs, newest first."),
+    el("ul", "", ...runs.map(runEntry)),
+  ];
+  const empty = el(
+    "p",
+    "dim",
+    "You have no finished runs yet. Finish a run and it appears here.",
+  );
+  return {
+    title: "My runs",
+    content: [
+      topBar(null, "STANDBY", MY_RUNS),
+      el(
+        "div",
+        "runs",
+        focusTarget(el("h2", "", "My runs")),
+        ...(runs.length ? list : [empty]),
+        el("div", "acts", button("go alt", "game", {}, "Back to the game")),
+      ),
+    ],
+  };
+}
+
+const backToRuns = () =>
+  el("div", "acts", button("go", "runs", {}, "Back to My runs"));
+
+/** The debrief of a run opened from My runs: no changes and nothing to play. */
+export function savedRun(run) {
+  const { result } = run;
+  return {
+    title: "Saved run",
+    content: [
+      topBar(run.mode, "INCIDENT CLOSED", "POST-INCIDENT DEBRIEF"),
+      focusTarget(el("h2", "saved", runTitle(run))),
+      scoreHead(result.rank, scoreHeading(result), null),
+      results(run.meters, null),
+      lessons(result.debrief, run.mode),
+      pathLine(run.path),
+      backToRuns(),
+    ],
+  };
+}
+
+/** The address of a run that is unknown, another user's or not finished. */
+export function unavailable() {
+  return {
+    title: "Run not available",
+    content: [
+      topBar(null, "STANDBY", MY_RUNS),
+      el(
+        "div",
+        "lost",
+        focusTarget(el("h2", "", "This run is not available.")),
+        backToRuns(),
+      ),
+    ],
+  };
+}
 
 export function lost(run) {
   return {

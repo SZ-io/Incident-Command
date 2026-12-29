@@ -6,9 +6,11 @@ from pathlib import Path
 from threading import Barrier
 
 from alembic.config import Config
+from fastapi.testclient import TestClient
 
 ALEMBIC = Config(Path(__file__).parent.parent / "alembic.ini")
 
+PASSWORD = "correct-horse"
 LOG = "[02:44:12] CRIT aws-iam: s3:ListBuckets from role/ci-runner-prod"
 
 
@@ -60,3 +62,23 @@ def at_the_same_moment(action: Callable[[], object]) -> list[object]:
 
     with ThreadPoolExecutor(2) as pool:
         return list(pool.map(start, range(2)))
+
+
+def register(client: TestClient, username: str = "Dana", password: str = PASSWORD):
+    return client.post(
+        "/api/register", json={"username": username, "password": password}
+    )
+
+
+def login(client: TestClient, username: str = "Dana", password: str = PASSWORD):
+    return client.post("/api/login", json={"username": username, "password": password})
+
+
+def bearer(token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"}
+
+
+def new_login(client: TestClient, username: str = "Dana") -> dict[str, str]:
+    """Register this user and log in. Returns the header with the token."""
+    assert register(client, username).status_code == 201
+    return bearer(login(client, username).json()["token"])

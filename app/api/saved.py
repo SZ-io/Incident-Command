@@ -1,0 +1,97 @@
+"""Finished runs and their records in the database (runs spec)."""
+
+from datetime import UTC, datetime
+
+from app.db import Run as SavedRun
+from app.db import Session, save_run
+from app.game import ChoiceRejected, Meters, Run, rank, score
+from app.stories import Story
+
+from .schemas import (
+    Result,
+    RunView,
+    SavedRunSummary,
+    StoryName,
+    debrief_view,
+    meters_view,
+)
+
+
+def save_finished(session: Session, run: Run) -> str:
+    """Save the run and commit. Returns the path of the record that counts."""
+    points = score(run.meters)
+    record = SavedRun(
+        id=run.id,
+        user_id=run.user_id,
+        path=run.path,
+        uptime=run.meters.uptime,
+        exposure=run.meters.exposure,
+        evidence=run.meters.evidence,
+        speed=run.meters.speed,
+        score=points,
+        rank=rank(points),
+        mode=run.mode,
+        story_id=run.story_id,
+        finished_at=datetime.now(UTC),
+    )
+    return save_run(session, record)
+
+
+# In both views, the story is None if it was removed or the run was live.
+
+
+def saved_summary(record: SavedRun, story: Story | None) -> SavedRunSummary:
+    return SavedRunSummary(
+        id=record.id,
+        finished_at=record.finished_at,
+        story=story_name(record, story),
+        mode=record.mode,
+        score=record.score,
+        rank=record.rank,
+        path=record.path,
+    )
+
+
+def saved_view(record: SavedRun, story: Story | None) -> RunView:
+    """The result comes from the record. Only the lessons come from the story."""
+    replayed = replay(record, story) if story else None
+    return RunView(
+        id=record.id,
+        mode=record.mode,
+        status="finished",
+        story=story_name(record, story),
+        path=record.path,
+        meters=meters_view(meters(record)),
+        turn=None,
+        result=Result(
+            score=record.score,
+            rank=record.rank,
+            debrief=debrief_view(replayed) if replayed else None,
+        ),
+    )
+
+
+def story_name(record: SavedRun, story: Story | None) -> StoryName:
+    return StoryName(id=record.story_id, title=story.title if story else None)
+
+
+def meters(record: SavedRun) -> Meters:
+    return Meters(
+        uptime=record.uptime,
+        exposure=record.exposure,
+        evidence=record.evidence,
+        speed=record.speed,
+    )
+
+
+def replay(record: SavedRun, story: Story) -> Run | None:
+    """The saved path in the story as it is now, or None if it gives other meters."""
+    run = Run(record.id, record.user_id, record.mode, story.id, (story.turns[""],))
+    try:
+        for turn, option in enumerate(record.path, start=1):
+            run = run.choose(turn, option)
+            if not run.finished:
+                run = run.with_turn(story.turns[run.path])
+    except ChoiceRejected:
+        return None
+    return run if run.meters == meters(record) else None

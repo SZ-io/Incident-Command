@@ -7,10 +7,10 @@ What exists now. Planned work is in [roadmap.md](roadmap.md); exact behaviour is
 | Path | Contents now |
 |---|---|
 | `app/main.py` | The FastAPI app: loads the stories and creates the run store at startup, adds the routes of `app/api` and `app/web` and the app-wide 422 answer, serves the static files at `/static`, and has `GET /health` |
-| `app/api` | The four game routes (`routes.py`), the three account routes and the login check (`accounts.py`), what they accept and return (`schemas.py`), the 422 answer (`errors.py`) and the runs in memory (`store.py`) |
+| `app/api` | The five game routes (`routes.py`), the three account routes and the login check (`accounts.py`), what they accept and return (`schemas.py`), the 422 answer (`errors.py`), the runs in memory (`store.py`), and saving a finished run and reading its record (`saved.py`) |
 | `app/auth` | Password hashing (`passwords.py`), and registration, login, logout and tokens (`accounts.py`) |
 | `app/game` | The turn format (`turn.py`), the turn validator (`validator.py`), the meters, score and rank (`scoring.py`) and the rules of one run (`run.py`) |
-| `app/db` | Engine and session (`engine.py`), tables (`models.py`), the queries for users and tokens (`accounts.py`) and Alembic migrations |
+| `app/db` | Engine and session (`engine.py`), tables (`models.py`), the queries for users and tokens (`accounts.py`) and for finished runs (`runs.py`) and Alembic migrations |
 | `app/stories` | The offline story loader (`loader.py`), which checks every turn with the validator from `app/game`, and one story, `cicd-token-leak.json` |
 | `app/web` | The browser UI: `GET /` with its security headers (`routes.py`), and the page, styles, scripts and fonts (`static/`) |
 | `app/llm`, `app/prompts` | Empty |
@@ -26,6 +26,7 @@ sequenceDiagram
     participant U as app/auth, app/db
     participant G as app/game
     participant S as app/stories
+    participant D as app/db
     Note over S,G: At startup, every story turn is validated
     B->>A: POST /api/login (username, password)
     A->>U: check the password, store the token's hash
@@ -42,6 +43,7 @@ sequenceDiagram
         end
         opt after choice 3
             A->>G: score and rank
+            A->>D: save the record and commit
         end
         A-->>B: next turn, or the debrief
     end
@@ -53,20 +55,27 @@ For each choice:
 
 1. `current_user` in `app/api` finds the user of the token, or answers 401.
 2. The route passes the choice and the user ID to the run store.
-3. The store locks, finds the run of this user and lets `app/game` check the choice and compute the new meters. The route's code adds the next turn from the story. Only then is the new run stored.
+3. The store finds the run of this user and takes the lock of that run. `app/game` checks the choice and computes the new meters. The route's code adds the next turn from the story. Only then is the new run stored.
 4. `schemas.py` builds the response. It leaves out the meter changes, and the lessons until the debrief.
+
+The third choice has one more step. Still under the run's lock, `saved.py` computes the score and rank and saves the record, and `app/db` commits it. Only then does the run in memory become finished, and then the answer is sent. If the save fails, the answer is 503 and the run stays at turn 3. If the run already has a record, that record decides and never changes.
+
+The run's lock is not the store's shared lock, which covers only finding, adding and dropping runs. So a slow save holds up only its own run, and reading a run never waits for a save.
+
+Reading a run tries, in this order: a finished run in memory, the record in the database, the run in progress in memory. The score, rank, meters and path of a record are sent as they were saved. For the lessons, the saved path is played again in the story as it is now. If that gives other meters, or the story is gone, no lessons are sent.
 
 The browser UI is plain JavaScript without a build step ([ADR 0008](adr/0008-browser-ui-without-a-build-step.md)). It uses the same API routes as any other client:
 
 - `api.js` is the only script that sends requests, and the only one that knows the token. It keeps the token and the username in `sessionStorage`, sends the token as `Authorization: Bearer`, and deletes both on logout or when the server refuses the token (401).
 - `screens.js` builds each screen from the API's answer, as plain text.
-- `app.js` handles the login form, clicks, keys and moves between screens. It has a copy of the username and password rules, and a test compares it with `app/auth`. It keeps four things in `sessionStorage`, so they survive a refresh: the current run, the run before the last choice (for the meter movement), the starting meters (for the total changes in the debrief) and the run's owner. After a login, a run of another user is deleted before anything is shown.
+- `app.js` decides from the address which page is shown: the game (`/`), My runs (`/#my-runs`) or one saved run (`/#my-runs/<run ID>`). Buttons only change the address, so a refresh, Back and Forward work. An opened run never touches the run in progress.
+- `app.js` also handles the login form, clicks, keys and moves between screens. It has a copy of the username and password rules, and a test compares it with `app/auth`. It keeps four things in `sessionStorage`, so they survive a refresh: the current run, the run before the last choice (for the meter movement), the starting meters (for the total changes in the debrief) and the run's owner. After a login, a run of another user is deleted before anything is shown.
 
-[mockup/screens.html](mockup/screens.html) is the approved design: open it in a browser to see the look and texts. It has no login screen or account row, because they were added later. It is a reference, not part of the app.
+[mockup/screens.html](mockup/screens.html) is the approved design: open it in a browser to see the look and texts. It has no login screen, account row or My runs, because they were added later. It is a reference, not part of the app.
 
-Runs live in the memory of one server process, not in the database ([ADR 0007](adr/0007-runs-in-memory.md)). The database holds users and login tokens ([ADR 0009](adr/0009-random-tokens-in-the-database.md)). Finished runs are not saved yet (#17).
+Runs in progress live in the memory of one server process ([ADR 0007](adr/0007-runs-in-memory.md)). The database holds users, login tokens ([ADR 0009](adr/0009-random-tokens-in-the-database.md)) and finished runs.
 
-The packages for accounts import in one direction: `app/api` → `app/auth` → `app/db`. A new route that needs login takes the parameter `user: CurrentUser`.
+The packages for accounts import in one direction: `app/api` → `app/auth` → `app/db`. A new route that needs login takes the parameter `user: CurrentUser`. Every query that reads runs needs the user ID.
 
 ## Import rules
 
@@ -81,7 +90,9 @@ By convention, not tested: import from a package, not its files.
 
 ## Database
 
-`DATABASE_URL` selects the database. If it is empty, the app uses a local SQLite file, `incident_command.db`. Migration `0001` creates `users` and `runs`, and `0002` creates `tokens`.
+`DATABASE_URL` selects the database. If it is empty, the app uses a local SQLite file, `incident_command.db`. Migration `0001` creates `users` and `runs`, `0002` creates `tokens`, and `0003` adds `story_id` to `runs`. `0003` stops, with nothing changed, if there are offline runs without a story: the app never wrote any, so they must be deleted by hand.
+
+A connection to Postgres is given up after 10 seconds, before the browser gives up at 15.
 
 **`users`**
 
@@ -99,7 +110,7 @@ By convention, not tested: import from a package, not its files.
 | `user_id` | Foreign key to `users.id`, indexed; deleting the user deletes the tokens |
 | `expires_at` | Login time plus 24 hours, stored as UTC. A login deletes the user's expired tokens |
 
-**`runs`** (finished runs only; nothing writes to it until #17)
+**`runs`** (finished runs only, one row per run, never changed)
 
 | Column | Notes |
 |---|---|
@@ -110,4 +121,5 @@ By convention, not tested: import from a package, not its files.
 | `score` | 0-100 |
 | `rank` | `S`, `A`, `B` or `C` |
 | `mode` | `live` or `offline` |
+| `story_id` | The story, up to 64 characters. Always set for an offline run and empty for a live run; the database checks this. No foreign key, because stories are files |
 | `finished_at` | Time with zone, stored as UTC |

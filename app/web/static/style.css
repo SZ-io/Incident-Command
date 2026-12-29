@@ -32,7 +32,7 @@ button{font:inherit;color:inherit}
 .bar span,.bar h1{display:flex;align-items:center;gap:10px}
 .bar h1{font:inherit}
 .bar h1::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--green)}
-.badge{border:1px solid var(--dim);color:var(--ink);border-radius:4px;padding:1px 9px;font-size:13px}
+.badge{border:1px solid var(--dim);color:var(--ink);border-radius:4px;padding:1px 9px;font:700 13px/1.4 var(--mono)}
 .go{min-height:48px;padding:10px 22px;border:0;border-radius:6px;background:var(--green);color:#06120b;font:700 16px/1.3 var(--mono);cursor:pointer}
 .go:hover{background:#7dffb0}
 .go:disabled{opacity:.45;cursor:default}
@@ -103,9 +103,24 @@ button{font:inherit;color:inherit}
 .chip{justify-self:start;align-self:start;border:1px solid var(--green);color:var(--green);border-radius:4px;padding:1px 9px;font:14px/1.5 var(--mono);white-space:nowrap}
 .less h3{font-size:16px;font-weight:600}.less p{max-width:76ch}.less p+p{margin-top:4px}
 .path{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:18px;font:15px/1.5 var(--mono);color:var(--dim)}
+.less .none{padding-top:14px}
+.saved{font-size:28px;line-height:1.15;font-weight:600;margin-bottom:16px;overflow-wrap:anywhere}
+
+.runs h2{font-size:28px;line-height:1.15;font-weight:600;margin-bottom:6px}
+.runs ul{display:grid;gap:12px;margin-top:16px}
+.runs li{display:grid;grid-template:"rank points title badge open" "rank when when when open"/52px 6em minmax(0,1fr) auto auto;gap:6px 16px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.runs .rank{grid-area:rank;width:52px;height:52px;border-width:2px;font-size:28px}
+.runs .points{grid-area:points;font:500 16px/1.4 var(--mono)}
+.runs h3{grid-area:title;font-size:17px;line-height:1.3;font-weight:600;overflow-wrap:anywhere}
+.runs .badge{grid-area:badge}.runs .go{grid-area:open;position:relative}
+.when{grid-area:when;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font:14px/1.5 var(--mono);color:var(--dim)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
 .lost{max-width:560px;margin:26px auto;text-align:center}.lost h2{font:700 22px/1.3 var(--mono);color:var(--amber);margin-bottom:10px}.lost .acts{justify-content:center}
 
 @media(max-width:700px){
+.account{gap:0 8px}.account,.link{font-size:14px}
+.runs li{grid-template:"rank points badge" "title title title" "when when when" "open open open"/52px minmax(0,1fr) auto;gap:10px 14px}
+.when{display:grid;justify-items:start}.runs .go{justify-self:start}
 .win{padding:16px 14px 20px}.pick{grid-template-columns:minmax(0,1fr)}
 .meters{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .opts button{grid-template-columns:34px minmax(0,1fr)}.opts small{grid-column:2;text-align:left;max-width:none}
