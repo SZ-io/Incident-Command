@@ -2,6 +2,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
 
 from app import api, web
@@ -16,6 +17,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="Incident-Command", lifespan=lifespan)
+app.add_exception_handler(RequestValidationError, api.invalid_request)
+app.include_router(api.accounts_router)
 app.include_router(api.router)
 app.include_router(web.router)
 app.mount("/static", StaticFiles(directory=web.STATIC), name="static")

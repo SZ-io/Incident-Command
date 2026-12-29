@@ -6,25 +6,31 @@ What exists now. Planned work is in [roadmap.md](roadmap.md); exact behaviour is
 
 | Path | Contents now |
 |---|---|
-| `app/main.py` | The FastAPI app: loads the stories and creates the run store at startup, adds the routes of `app/api` and `app/web`, serves the static files at `/static`, and has `GET /health` |
-| `app/api` | The four game routes (`routes.py`), what they accept and return (`schemas.py`) and the runs in memory (`store.py`) |
+| `app/main.py` | The FastAPI app: loads the stories and creates the run store at startup, adds the routes of `app/api` and `app/web` and the app-wide 422 answer, serves the static files at `/static`, and has `GET /health` |
+| `app/api` | The four game routes (`routes.py`), the three account routes and the login check (`accounts.py`), what they accept and return (`schemas.py`), the 422 answer (`errors.py`) and the runs in memory (`store.py`) |
+| `app/auth` | Password hashing (`passwords.py`), and registration, login, logout and tokens (`accounts.py`) |
 | `app/game` | The turn format (`turn.py`), the turn validator (`validator.py`), the meters, score and rank (`scoring.py`) and the rules of one run (`run.py`) |
-| `app/db` | Engine and session (`engine.py`), tables (`models.py`) and Alembic migrations |
+| `app/db` | Engine and session (`engine.py`), tables (`models.py`), the queries for users and tokens (`accounts.py`) and Alembic migrations |
 | `app/stories` | The offline story loader (`loader.py`), which checks every turn with the validator from `app/game`, and one story, `cicd-token-leak.json` |
 | `app/web` | The browser UI: `GET /` with its security headers (`routes.py`), and the page, styles, scripts and fonts (`static/`) |
-| `app/auth`, `app/llm`, `app/prompts` | Empty |
+| `app/llm`, `app/prompts` | Empty |
 
 ## How the parts connect
 
-An offline run, from the browser and back:
+An offline run, from a client and back. The browser does not send a token yet: it gets its login screen in #19, and until then it cannot start a run.
 
 ```mermaid
 sequenceDiagram
-    participant B as Browser (app/web)
+    participant B as Client
     participant A as app/api
+    participant U as app/auth, app/db
     participant G as app/game
     participant S as app/stories
     Note over S,G: At startup, every story turn is validated
+    B->>A: POST /api/login (username, password)
+    A->>U: check the password, store the token's hash
+    A-->>B: token, valid for 24 hours
+    Note over A,U: Every request below carries the token, and app/api looks up its user first
     B->>A: POST /api/runs (story)
     A->>S: first turn
     A-->>B: run at turn 1
@@ -45,9 +51,10 @@ At startup, `app/main.py` loads every story, and the loader checks each turn wit
 
 For each choice:
 
-1. The route in `app/api` passes the choice to the run store.
-2. The store locks, finds the run and lets `app/game` check the choice and compute the new meters. The route's code adds the next turn from the story. Only then is the new run stored.
-3. `schemas.py` builds the response. It leaves out the meter changes, and the lessons until the debrief.
+1. `current_user` in `app/api` finds the user of the token, or answers 401.
+2. The route passes the choice and the user ID to the run store.
+3. The store locks, finds the run of this user and lets `app/game` check the choice and compute the new meters. The route's code adds the next turn from the story. Only then is the new run stored.
+4. `schemas.py` builds the response. It leaves out the meter changes, and the lessons until the debrief.
 
 The browser UI is plain JavaScript without a build step ([ADR 0008](adr/0008-browser-ui-without-a-build-step.md)). It uses the same four API routes as any other client:
 
@@ -57,7 +64,9 @@ The browser UI is plain JavaScript without a build step ([ADR 0008](adr/0008-bro
 
 [mockup/screens.html](mockup/screens.html) is the approved design: open it in a browser to see the look and texts. It is a reference, not part of the app.
 
-Runs live in the memory of one server process, not in the database ([ADR 0007](adr/0007-runs-in-memory.md)). No route uses the database yet, and there is no login.
+Runs live in the memory of one server process, not in the database ([ADR 0007](adr/0007-runs-in-memory.md)). The database holds users and login tokens ([ADR 0009](adr/0009-random-tokens-in-the-database.md)). Finished runs are not saved yet (#17).
+
+The packages for accounts import in one direction: `app/api` → `app/auth` → `app/db`. A new route that needs login takes the parameter `user: CurrentUser`.
 
 ## Import rules
 
@@ -72,7 +81,7 @@ By convention, not tested: import from a package, not its files.
 
 ## Database
 
-`DATABASE_URL` selects the database. If it is empty, the app uses a local SQLite file, `incident_command.db`. Migration `0001` creates both tables.
+`DATABASE_URL` selects the database. If it is empty, the app uses a local SQLite file, `incident_command.db`. Migration `0001` creates `users` and `runs`, and `0002` creates `tokens`.
 
 **`users`**
 
@@ -80,9 +89,17 @@ By convention, not tested: import from a package, not its files.
 |---|---|
 | `id` | Integer, primary key |
 | `username` | Up to 20 characters, unique in any letter case |
-| `password_hash` | Up to 255 characters |
+| `password_hash` | Argon2id hash, up to 255 characters |
 
-**`runs`** (finished runs only)
+**`tokens`** (one row per login)
+
+| Column | Notes |
+|---|---|
+| `token_hash` | SHA-256 of the token, in hex; primary key |
+| `user_id` | Foreign key to `users.id`, indexed; deleting the user deletes the tokens |
+| `expires_at` | Login time plus 24 hours, stored as UTC. A login deletes the user's expired tokens |
+
+**`runs`** (finished runs only; nothing writes to it until #17)
 
 | Column | Notes |
 |---|---|

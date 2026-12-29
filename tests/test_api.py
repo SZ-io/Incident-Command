@@ -1,22 +1,30 @@
 """The game API and its run store (game spec)."""
 
 import time
-from collections.abc import Callable, Iterator
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Iterator
 from itertools import product
-from threading import Barrier
 from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from helpers import at_the_same_moment
 
-from app.api import RunNotFound, RunStore
+from app.api import RunNotFound, RunStore, current_user
+from app.db import User
 from app.game import ChoiceRejected, Run
 from app.main import app
 from app.stories import StoryRejected, load_stories
 
 STORY = load_stories()["cicd-token-leak"]
 START_METERS = {"uptime": 95, "exposure": 10, "evidence": 50, "speed": 50}
+USER_ID = 7
+
+
+@pytest.fixture(autouse=True)
+def logged_in(monkeypatch) -> None:
+    """Every request comes from one user, with no token and no database."""
+    user = User(id=USER_ID, username="Dana")
+    monkeypatch.setitem(app.dependency_overrides, current_user, lambda: user)
 
 
 @pytest.fixture
@@ -61,19 +69,7 @@ def chosen_lessons(path: str) -> list[str]:
 
 
 def new_run() -> Run:
-    return Run(uuid4(), "offline", STORY.id, (STORY.turns[""],))
-
-
-def at_the_same_moment(action: Callable[[], object]) -> list[object]:
-    """The results of two threads that start the action together."""
-    barrier = Barrier(2)
-
-    def start(_: int) -> object:
-        barrier.wait(timeout=5)
-        return action()
-
-    with ThreadPoolExecutor(2) as pool:
-        return list(pool.map(start, range(2)))
+    return Run(uuid4(), USER_ID, "offline", STORY.id, (STORY.turns[""],))
 
 
 # The store
@@ -90,12 +86,12 @@ def test_two_identical_updates_at_the_same_moment():
 
     def choose() -> str:
         try:
-            return store.update(run.id, slow_choice).path
+            return store.update(run.id, USER_ID, slow_choice).path
         except ChoiceRejected:
             return "rejected"
 
     assert sorted(at_the_same_moment(choose)) == ["A", "rejected"]
-    assert store.get(run.id) == run.choose(1, "A")
+    assert store.get(run.id, USER_ID) == run.choose(1, "A")
 
 
 def test_failed_update_stores_nothing():
@@ -108,18 +104,18 @@ def test_failed_update_stores_nothing():
         raise RuntimeError("after the choice")
 
     with pytest.raises(RuntimeError):
-        store.update(run.id, fail_late)
-    assert store.get(run.id) == run
+        store.update(run.id, USER_ID, fail_late)
+    assert store.get(run.id, USER_ID) == run
     # The lock is free again.
-    assert store.update(run.id, lambda run: run.choose(1, "B")).path == "B"
+    assert store.update(run.id, USER_ID, lambda run: run.choose(1, "B")).path == "B"
 
 
 def test_unknown_run_in_the_store():
     store = RunStore()
     with pytest.raises(RunNotFound):
-        store.get(uuid4())
+        store.get(uuid4(), USER_ID)
     with pytest.raises(RunNotFound):
-        store.update(uuid4(), lambda run: run)
+        store.update(uuid4(), USER_ID, lambda run: run)
 
 
 def test_oldest_run_is_dropped_above_1000():
@@ -129,12 +125,12 @@ def test_oldest_run_is_dropped_above_1000():
     for run in newer[:-1]:
         store.add(run)
     # Exactly 1,000 so far. A choice does not make the oldest run newer.
-    store.update(oldest.id, lambda run: run.choose(1, "A"))
+    store.update(oldest.id, USER_ID, lambda run: run.choose(1, "A"))
     store.add(newer[-1])
     with pytest.raises(RunNotFound):
-        store.get(oldest.id)
+        store.get(oldest.id, USER_ID)
     for run in newer:
-        assert store.update(run.id, lambda run: run.choose(1, "A")).path == "A"
+        assert store.update(run.id, USER_ID, lambda run: run.choose(1, "A")).path == "A"
 
 
 # Startup

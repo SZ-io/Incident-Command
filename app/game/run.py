@@ -16,6 +16,7 @@ class ChoiceRejected(Exception):
 @dataclass(frozen=True)
 class Run:
     id: UUID
+    user_id: int  # the player who started it
     mode: str  # "live" or "offline"
     story_id: str | None  # a label only; None for a live run
     turns: tuple[Turn, ...]  # the turns shown so far

@@ -10,7 +10,10 @@ MAX_RUNS = 1000
 
 
 class RunNotFound(Exception):
-    """No run has this ID: it never existed, was dropped, or was lost in a restart."""
+    """This user has no run with this ID.
+
+    It never existed, was dropped, was lost in a restart, or belongs to someone else.
+    """
 
 
 class RunStore:
@@ -25,22 +28,22 @@ class RunStore:
             if len(self._runs) > MAX_RUNS:
                 del self._runs[next(iter(self._runs))]
 
-    def get(self, run_id: UUID) -> Run:
+    def get(self, run_id: UUID, user_id: int) -> Run:
         with self._lock:
-            return self._find(run_id)
+            return self._find(run_id, user_id)
 
-    def update(self, run_id: UUID, change: Callable[[Run], Run]) -> Run:
+    def update(self, run_id: UUID, user_id: int, change: Callable[[Run], Run]) -> Run:
         """Replace the run with change(run). If change raises, nothing is stored.
 
         The lock is held throughout, so two updates never start from the same run.
         """
         with self._lock:
-            run = change(self._find(run_id))
+            run = change(self._find(run_id, user_id))
             self._runs[run_id] = run
             return run
 
-    def _find(self, run_id: UUID) -> Run:
-        try:
-            return self._runs[run_id]
-        except KeyError:
-            raise RunNotFound(run_id) from None
+    def _find(self, run_id: UUID, user_id: int) -> Run:
+        run = self._runs.get(run_id)
+        if run is None or run.user_id != user_id:
+            raise RunNotFound(run_id)
+        return run

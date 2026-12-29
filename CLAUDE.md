@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Incident-Command is a 3-turn incident-response game (HIT course project): FastAPI and Postgres, with login and a leaderboard.
-Status: M0 and M1 (offline game) are done and verified (`docs/verification`); M2 is next. `GET /health`, the database (`app/db`), the turn validator, run rules and scoring (`app/game`), the offline stories (`app/stories`: the loader and one story), the game API (`app/api`) and the browser UI (`app/web`: story picker, loading screen, war room and debrief) work; the other packages below are empty. CI runs tests, lint, a secret scan and spec validation. An offline run is playable in the browser, but there is no login, and no route uses the database yet. Runs in progress live in memory, so run one server process (`docs/adr/0007-runs-in-memory.md`).
+Status: M0 and M1 (offline game) are done and verified (`docs/verification`); M2 is in progress: #16 (register and login, API only) is done. `GET /health`, the database (`app/db`), the turn validator, run rules and scoring (`app/game`), the offline stories (`app/stories`: the loader and one story), accounts and login tokens (`app/auth`), the game API (`app/api`) and the browser UI (`app/web`: story picker, loading screen, war room and debrief) work; the other packages below are empty. CI runs tests, lint, a secret scan and spec validation. Every run route needs a login token, so the database must be migrated before running. The browser has no login screen until #19, so an offline run is playable only through the API. Finished runs are not saved yet (#17). Runs in progress live in memory, so run one server process (`docs/adr/0007-runs-in-memory.md`).
 
 ## Design constraints
 
@@ -15,7 +15,7 @@ Status: M0 and M1 (offline game) are done and verified (`docs/verification`); M2
 ```sh
 uv sync                                          # create .venv and install dependencies
 uv run pre-commit install                        # once per clone: gitleaks and ruff on commit
-uv run alembic upgrade head                      # migrate DATABASE_URL (default: local SQLite file)
+uv run alembic upgrade head                      # required before running; DATABASE_URL (default: local SQLite file)
 uv run uvicorn app.main:app --reload             # run
 uv run pytest                                    # all tests
 uv run pytest tests/test_health.py::test_health  # single test

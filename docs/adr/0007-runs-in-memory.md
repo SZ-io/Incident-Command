@@ -11,4 +11,4 @@
 **Consequences:**
 - The app must run as one server process. With two, a request can reach the process that does not have the run, and the player gets 404. #31 must set one worker.
 - A restart or deployment loses every run in progress, and finished runs too until #17 saves them. The player gets 404 and starts again.
-- When a new run goes over the 1,000, the oldest run is dropped, even if it is still being played. There is no login yet (#16), so anyone who can reach the API can cause this. The app is not deployed before #16.
+- When a new run goes over the 1,000, the oldest run is dropped, even if it is still being played. Starting a run needs login (#16), but any logged-in user can still push out other players' runs by starting many.

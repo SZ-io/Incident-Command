@@ -1,28 +1,19 @@
 from datetime import UTC, datetime, timedelta, timezone
-from pathlib import Path
+from io import StringIO
 from uuid import uuid4
 
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import inspect, select
+from helpers import ALEMBIC
+from sqlalchemy import inspect, make_url, select, text
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from sqlalchemy.schema import CreateIndex
 
-from app.db import Run, User, database_url, get_engine, get_session, make_engine
-
-ALEMBIC = Config(Path(__file__).parent.parent / "alembic.ini")
-
-
-@pytest.fixture
-def engine(tmp_path, monkeypatch):
-    """An empty SQLite file that both the app and Alembic use."""
-    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'test.db'}")
-    get_engine.cache_clear()
-    engine = get_engine()
-    yield engine
-    engine.dispose()
-    get_engine.cache_clear()
+from app import db
+from app.db import Base, Run, User, database_url, get_session, make_engine
 
 
 @pytest.fixture
@@ -82,6 +73,7 @@ def test_migrations_upgrade_and_downgrade(engine):
     assert set(inspect(engine).get_table_names()) == {
         "alembic_version",
         "runs",
+        "tokens",
         "users",
     }
 
@@ -92,6 +84,37 @@ def test_migrations_upgrade_and_downgrade(engine):
 def test_migrations_match_the_models(engine):
     command.upgrade(ALEMBIC, "head")
     command.check(ALEMBIC)  # raises if the models have changes with no migration
+
+
+# "alembic check" skips an index on an expression in SQLite, so the test above does not
+# protect the username index. These two do.
+
+
+def test_username_index_is_the_same_in_sqlite(engine):
+    query = text("SELECT sql FROM sqlite_master WHERE name = 'uq_users_username_lower'")
+    command.upgrade(ALEMBIC, "head")
+    with engine.connect() as connection:
+        migrated = connection.execute(query).scalar_one()
+    models = make_engine(make_url("sqlite://"))
+    Base.metadata.create_all(models)
+    with models.connect() as connection:
+        assert migrated == connection.execute(query).scalar_one()
+    models.dispose()
+
+
+def test_username_index_is_the_same_in_postgres(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u@host/db")  # never connects
+    output = StringIO()
+    command.upgrade(
+        Config(ALEMBIC.config_file_name, output_buffer=output), "head", sql=True
+    )
+    [migrated] = [
+        line
+        for line in output.getvalue().splitlines()
+        if "uq_users_username_lower" in line
+    ]
+    [index] = [i for i in User.__table__.indexes if i.name == "uq_users_username_lower"]
+    assert migrated == f"{CreateIndex(index).compile(dialect=postgresql.dialect())};"
 
 
 @pytest.mark.parametrize("duplicate", ["Dana", "dana"])
@@ -153,3 +176,26 @@ def test_invalid_run_values_are_rejected(session, bad):
 
     with pytest.raises(IntegrityError):
         session.commit()
+
+
+# Account queries
+
+
+def test_a_taken_name_is_rejected_and_the_session_still_works(session):
+    db.add_user(session, "Dana", "hash")
+    with pytest.raises(db.UsernameTaken):
+        db.add_user(session, "dana", "other")
+    assert db.find_user(session, "DANA").password_hash == "hash"
+    assert db.find_user(session, "Omer") is None
+
+
+def test_token_finds_its_user_until_it_expires_or_is_deleted(session):
+    now = datetime(2026, 1, 2, 3, 4, tzinfo=UTC)
+    end = now + timedelta(hours=1)
+    user_id = db.add_user(session, "Dana", "hash").id
+    db.add_token(session, user_id, "token-hash", end, now)
+
+    assert db.find_token_user(session, "token-hash", now).id == user_id
+    assert db.find_token_user(session, "token-hash", end) is None
+    db.delete_token(session, "token-hash")
+    assert db.find_token_user(session, "token-hash", now) is None

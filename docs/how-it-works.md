@@ -1,6 +1,8 @@
 # How it works
 
-This page covers the five game parts that exist so far: the turn validator, the scoring, the offline stories, the game API and the browser screens. A full offline run can be played in the browser.
+This page covers the parts that exist so far: the turn validator, the scoring, the offline stories, accounts, the game API and the browser screens.
+
+**The browser game cannot be played right now.** Playing needs a login, and the browser gets its login screen in #19. Until then, a full offline run can be played only through the API.
 
 ## Turn validator
 
@@ -103,9 +105,42 @@ trade_off (broken-story.turns["AC"].options.B): worsens no meter; it must worsen
 story_tree (broken-story.turns["CB"]): is missing
 ```
 
+## Accounts
+
+A player registers, logs in and gets a token. Every request about a run must carry that token.
+
+| Route | Send | Returns |
+|---|---|---|
+| `POST /api/register` | `{"username": "Dana", "password": "correct-horse"}` | 201 and the username. It does not log in |
+| `POST /api/login` | The same two fields | A token, the username as typed at registration, and `expires_at` (UTC) |
+| `POST /api/logout` | The token | 204, and the token stops working at once |
+
+The token goes in a header: `Authorization: Bearer <token>`.
+
+- **Username:** 3-20 characters: A-Z, a-z, digits and underscores. `Dana` and `dana` are the same user.
+- **Password:** 8-64 characters of any kind, in any language. Spaces count, also at the start and end.
+- **Token:** works for 24 hours or until logout. A server restart does not end it. Logging out on one device leaves the other devices logged in.
+- A wrong password and an unknown username get the same answer.
+- Another user's run looks exactly like a run that does not exist.
+
+### Example
+
+| # | Who | Request | Answer |
+|---|---|---|---|
+| 1 | Dana | Registers `Dana` / `correct-horse` | 201 `{"username": "Dana"}` |
+| 2 | Someone | Registers `dana` / `other-pass1` | 409 `username is taken` |
+| 3 | Someone | Logs in as `dana` / `wrong-pass` | 401 `wrong username or password` |
+| 4 | Dana | Logs in as `dana` / `correct-horse` | 200, a token, the username `Dana`, and an expiry 24 hours from now |
+| 5 | Visitor | Starts a run without a token | 401 `not logged in` |
+| 6 | Dana | Starts a run with the token | 201, run R at turn 1 |
+| 7 | Omer | Registers, logs in and reads R | 404 `run not found` |
+| 8 | Omer | Chooses A in R | 404 `run not found` |
+| 9 | Dana | Reads R | 200, still at turn 1 |
+| 10 | Dana | Logs out, then reads R | 204, then 401 `not logged in` |
+
 ## Game API
 
-The API lets a player play an offline story from start to end. It has four routes:
+The API lets a logged-in player play an offline story from start to end. It has four routes. The story list is public, and the other three need a token:
 
 | Route | Send | Returns |
 |---|---|---|
@@ -118,7 +153,7 @@ The last three return a run in the same form: its ID, mode, status, story, path,
 
 - The meter changes of an option are never sent. Lessons are sent only in the debrief.
 - Exposure is sent as the raw meter, where lower is better.
-- There is no login yet. Anyone who has a run's ID can read and play that run.
+- A run belongs to the user who started it. Nobody else can read or play it.
 
 ### Example
 
@@ -148,13 +183,19 @@ The last response, with the lessons left out:
 
 ### When a request is rejected
 
-A rejected request never changes a run.
+A rejected request never changes a run. These are the answers of the account routes and the game routes:
 
 | Status | Reason |
 |---|---|
-| 404 | The story or run does not exist |
-| 409 | The choice is not for the current turn, or the run is finished. A choice sent twice also gets this the second time |
-| 422 | The option is not A, B or C, the turn is not 1, 2 or 3, the run ID is malformed, or a field is missing or unexpected |
+| 400 | The body is not valid UTF-8 text |
+| 401 | The token is missing, unknown, expired or logged out. On login: the username or password is wrong |
+| 404 | The story does not exist, or the user has no run with this ID |
+| 409 | The username is taken. For a choice: the choice is not for the current turn, or the run is finished. A choice sent twice also gets this the second time |
+| 422 | The username or password breaks the rules at registration, the option is not A, B or C, the turn is not 1, 2 or 3, the run ID is malformed, or a field is missing or unexpected |
+
+The login is checked before the run ID and the fields. The one exception is a body that is not valid JSON: it gets 422 even without a token.
+
+A 422 answer lists each problem with `type`, `loc` (where) and `msg`. It never repeats the value that was sent, because that could be a password.
 
 ### Where runs are kept
 
@@ -163,6 +204,8 @@ Runs are kept in the server's memory, not in the database. A restart loses them,
 The stories are loaded once, when the app starts. If any story is bad, the app does not start.
 
 ## Browser screens
+
+**Until #19 adds the login screen, the browser can show the stories but cannot start a run.** This section describes the game screens, which have not changed.
 
 Start the server and open `http://127.0.0.1:8000/`. Pick a story, then make three choices with a click or the A, B and C keys. The keys also work with a Hebrew keyboard layout.
 
@@ -219,7 +262,8 @@ A refresh in the same browser tab brings back the same run: a turn with the last
 | Scoring | `app/game/scoring.py` | `tests/test_scoring.py` | `openspec/specs/game/spec.md` |
 | Rules of a run | `app/game/run.py` | `tests/test_run.py` | `openspec/specs/game/spec.md` |
 | Offline stories | `app/stories/loader.py`, `app/stories/cicd-token-leak.json` | `tests/test_stories.py` | `openspec/specs/validation/spec.md` |
-| Game API | `app/api/routes.py`, `app/api/schemas.py`, `app/api/store.py` | `tests/test_api.py` | `openspec/specs/game/spec.md` |
+| Accounts | `app/auth`, `app/api/accounts.py`, `app/api/errors.py`, `app/db/accounts.py` | `tests/test_auth.py` | `openspec/specs/accounts/spec.md` |
+| Game API | `app/api/routes.py`, `app/api/schemas.py`, `app/api/store.py` | `tests/test_api.py`; who may play: `tests/test_auth.py` | `openspec/specs/game/spec.md`, `openspec/specs/runs/spec.md` |
 | Browser screens | `app/web/routes.py`, `app/web/static` | `tests/test_web.py` (page and files only) | `openspec/specs/game/spec.md` |
 
 The story loader uses the turn validator, and the API uses the stories, the run rules and the scoring. The validator, run rules and scoring are meant for both AI turns and offline stories.
