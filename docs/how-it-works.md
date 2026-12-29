@@ -2,8 +2,6 @@
 
 This page covers the parts that exist so far: the turn validator, the scoring, the offline stories, accounts, the game API and the browser screens.
 
-**The browser game cannot be played right now.** Playing needs a login, and the browser gets its login screen in #19. Until then, a full offline run can be played only through the API.
-
 ## Turn validator
 
 A turn is one step of the game: a short situation, some log lines and three options. The validator checks a turn and gives one of two answers:
@@ -205,9 +203,7 @@ The stories are loaded once, when the app starts. If any story is bad, the app d
 
 ## Browser screens
 
-**Until #19 adds the login screen, the browser can show the stories but cannot start a run.** This section describes the game screens, which have not changed.
-
-Start the server and open `http://127.0.0.1:8000/`. Pick a story, then make three choices with a click or the A, B and C keys. The keys also work with a Hebrew keyboard layout.
+Start the server, open `http://127.0.0.1:8000/` and log in or create an account. Pick a story, then make three choices with a click or the A, B and C keys. The keys also work with a Hebrew keyboard layout.
 
 - **A choice is final.** There is no confirm step.
 - After each choice, every meter shows how much it moved: green is better, red is worse. For exposure, lower is better.
@@ -215,6 +211,41 @@ Start the server and open `http://127.0.0.1:8000/`. Pick a story, then make thre
 - Clicks and keys are ignored for half a second after a new screen appears, so a double click counts once.
 - Before turn 1 of every new run, a loading screen is shown for about two seconds. If the server is slow, it waits at 75% until the reply arrives.
 - After the third choice, the debrief is shown.
+
+### Login screen
+
+The page opens on "Log in". "Create an account" switches to registration and keeps the username. After registering, the player is logged in without typing anything again.
+
+- The browser checks the username and password rules before it sends a registration. The server checks them again.
+- Spaces around the username are removed. The password is never changed.
+- "Show password" makes the password readable. There is no password reset.
+- After a failed attempt, both fields keep their text.
+
+| Message | Meaning |
+|---|---|
+| "Use 3-20 characters: A-Z, a-z, 0-9 and _." or "Use 8-64 characters." | Registration: the field breaks a rule. Nothing was sent |
+| "Enter your username." or "Enter your password." | Log in: the field is empty. Nothing was sent |
+| "Wrong username or password." | The login was refused. The message never says which part was wrong |
+| "This username is taken. Choose another, or log in if it is yours." | Someone has this name, in any letter case |
+| "The server did not accept this username or password. Check the rules." | The server found a broken rule that the browser did not |
+| "Can't reach the server. Try again." | No answer within 15 seconds. A registration adds "Your account may already exist." |
+| "The server had a problem. Try again." | Any other answer, for example when the database was not migrated |
+| "Your account was created. Log in to continue." | The registration worked, but the login after it did not. Both fields are filled in |
+
+### Account row and logging out
+
+The username and "Log out" are above every screen of a logged-in player. "Log out" is disabled while a request is on its way.
+
+Logging out has no confirm step. It deletes the login and the run from the tab at once, shows "You are logged out.", and tells the server. A run in progress cannot be opened again, and a finished result is lost until runs are saved (#17). If the server does not answer, the message becomes "You are logged out in this tab. The server could not be reached, so this login ends by itself within 24 hours."
+
+### When a login ends
+
+The login belongs to one browser tab. A refresh keeps it, and a new empty tab needs a new login. It ends after 24 hours, or when the player logs out in a copy of the tab. The browser notices at the next request that needs a login, and shows "Your login has ended. Log in again to continue." After a choice, it adds "That choice was not counted."
+
+- **The same user logs in:** the same screen comes back. No start or choice is repeated.
+- **Another user logs in:** the saved run is deleted from the tab, and the story list is shown.
+
+Example: Dana is in turn 2 of `cicd-token-leak` after picking A, and the login has ended. Dana picks B and gets the login screen. After logging in, Dana is in turn 2 again with path A, and can choose again. If Omer logs in instead, Omer sees the story list and nothing of Dana's run.
 
 ### Example
 
@@ -246,7 +277,7 @@ The page remembers the starting meters from the first reply of the run. If a tab
 
 ### Refresh and messages
 
-A refresh in the same browser tab brings back the same run: a turn with the last meter movement, or the debrief with the total changes. A refresh during loading returns to the screen before it.
+While the player is logged in, a refresh in the same browser tab brings back the same run: a turn with the last meter movement, or the debrief with the total changes. A refresh during loading returns to the screen before it.
 
 | Message | Meaning |
 |---|---|
@@ -264,6 +295,6 @@ A refresh in the same browser tab brings back the same run: a turn with the last
 | Offline stories | `app/stories/loader.py`, `app/stories/cicd-token-leak.json` | `tests/test_stories.py` | `openspec/specs/validation/spec.md` |
 | Accounts | `app/auth`, `app/api/accounts.py`, `app/api/errors.py`, `app/db/accounts.py` | `tests/test_auth.py` | `openspec/specs/accounts/spec.md` |
 | Game API | `app/api/routes.py`, `app/api/schemas.py`, `app/api/store.py` | `tests/test_api.py`; who may play: `tests/test_auth.py` | `openspec/specs/game/spec.md`, `openspec/specs/runs/spec.md` |
-| Browser screens | `app/web/routes.py`, `app/web/static` | `tests/test_web.py` (page and files only) | `openspec/specs/game/spec.md` |
+| Browser screens | `app/web/routes.py`, `app/web/static` | `tests/test_web.py` (page, files and login rules only) | `openspec/specs/game/spec.md`, `openspec/specs/accounts/spec.md` |
 
 The story loader uses the turn validator, and the API uses the stories, the run rules and the scoring. The validator, run rules and scoring are meant for both AI turns and offline stories.

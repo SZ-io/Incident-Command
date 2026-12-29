@@ -4,21 +4,23 @@
 
 A 3-turn incident-response game, built with FastAPI and Postgres as a HIT course project. Code validates every turn and computes the score.
 
-**Now:** the API has accounts, login and one offline story, with no API key needed. **The browser game cannot be played until its login screen is added in [#19](https://github.com/SZ-io/Incident-Command/issues/19).** **Planned:** the login screen, saved runs and a leaderboard (M2), then turns written live by an AI (M3). See the [roadmap](docs/roadmap.md).
+**Now:** a browser game with accounts, login and one offline story, with no API key needed. **Planned:** saved runs and a leaderboard (M2), then turns written live by an AI (M3). See the [roadmap](docs/roadmap.md).
 
 ## How to play
 
-This describes the browser game, which needs the login screen of #19.
-
-You are the Incident Commander. Start the server ([Development](#development)), open `http://127.0.0.1:8000/` and pick a story.
+You are the Incident Commander. Start the server ([Development](#development)), open `http://127.0.0.1:8000/`, create an account and pick a story. There is no password reset, so keep the password safe.
 
 1. **Three turns.** Read the situation and the logs, then choose A, B or C with a click or a key. A choice is final.
 2. **Four meters.** Every option improves at least one meter and worsens at least one. High uptime, evidence and speed are good; low exposure is good.
 3. **Score and rank.** The score is the average of the four results, with exposure counted as 100 minus the meter. S from 90, A from 75, B from 60, C below 60. The debrief gives the lesson of each choice.
 
+**Creating an account**
+
+![Create an account, with a username, a password and their rules](docs/images/login.png)
+
 **The war room, turn 1**
 
-![War room with four meters, the situation, log lines and options A, B and C](docs/images/war-room.png)
+![War room with the username and Log out above it, four meters, the situation, log lines and options A, B and C](docs/images/war-room.png)
 
 **After choosing A: how much each meter moved**
 
