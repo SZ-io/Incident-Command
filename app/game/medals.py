@@ -9,13 +9,14 @@ from .scoring import Meters
 
 @dataclass(frozen=True)
 class FinishedRun:
-    """What the medal rules know about a run."""
+    """What the rules of medals, points and secrets know about a run."""
 
     id: UUID
     story_id: str | None  # None for a live run
     path: str
     meters: Meters
     rank: str
+    score: int
 
 
 @dataclass(frozen=True)

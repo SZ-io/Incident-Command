@@ -25,7 +25,9 @@ HIDDEN_RULE = "A secret. Find it yourself."
 
 def finished_run(record: db.Run) -> FinishedRun:
     meters = Meters(record.uptime, record.exposure, record.evidence, record.speed)
-    return FinishedRun(record.id, record.story_id, record.path, meters, record.rank)
+    return FinishedRun(
+        record.id, record.story_id, record.path, meters, record.rank, record.score
+    )
 
 
 def standings_of(records: Sequence[db.Run]) -> Standings:

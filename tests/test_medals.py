@@ -22,6 +22,7 @@ def make_run(path: str = "AAA", points: int = 70, **changes) -> FinishedRun:
         "path": path,
         "meters": Meters(**meters),
         "rank": rank(points),
+        "score": points,
     }
     return FinishedRun(**(values | changes))
 
@@ -33,7 +34,8 @@ def played(path: str) -> FinishedRun:
         run = run.choose(turn, option)
         if not run.finished:
             run = run.with_turn(STORY.turns[run.path])
-    return FinishedRun(run.id, STORY.id, path, run.meters, rank(score(run.meters)))
+    points = score(run.meters)
+    return FinishedRun(run.id, STORY.id, path, run.meters, rank(points), points)
 
 
 def earned(*runs: FinishedRun) -> set[str]:
