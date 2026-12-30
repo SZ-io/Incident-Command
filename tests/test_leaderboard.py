@@ -64,6 +64,7 @@ def test_one_row_per_player_with_the_best_of_both_modes(client, dana, omer, data
             "story": STORY_NAME,
             "you": True,
             "picture": None,
+            "frame": None,
             "medal": None,
         },
         {
@@ -74,6 +75,7 @@ def test_one_row_per_player_with_the_best_of_both_modes(client, dana, omer, data
             "story": STORY_NAME,
             "you": False,
             "picture": None,
+            "frame": None,
             "medal": None,
         },
     ]
@@ -132,6 +134,7 @@ def test_nothing_gives_away_a_path(client, dana, omer, database):
             "story",
             "you",
             "picture",
+            "frame",
             "medal",
         }
         assert set(row["story"]) == {"id", "title"}

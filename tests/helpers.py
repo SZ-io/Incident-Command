@@ -60,16 +60,20 @@ def make_turn(path: str = "", value: object = None) -> dict:
     return turn
 
 
-def at_the_same_moment(action: Callable[[], object]) -> list[object]:
-    """The results of two threads that start the action together."""
-    barrier = Barrier(2)
+def at_the_same_moment(*actions: Callable[[], object]) -> list[object]:
+    """The results of threads that start together. One action runs twice, several run
+    once each.
+    """
+    if len(actions) == 1:
+        actions *= 2
+    barrier = Barrier(len(actions))
 
-    def start(_: int) -> object:
+    def start(action: Callable[[], object]) -> object:
         barrier.wait(timeout=5)
         return action()
 
-    with ThreadPoolExecutor(2) as pool:
-        return list(pool.map(start, range(2)))
+    with ThreadPoolExecutor(len(actions)) as pool:
+        return list(pool.map(start, actions))
 
 
 def register(client: TestClient, username: str = "Dana", password: str = PASSWORD):

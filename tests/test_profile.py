@@ -130,6 +130,7 @@ def test_new_user(client, dana):
         "best_score": None,
         "medal": None,
         "picture": None,
+        "frame": None,
         "pictures": view["pictures"],
     }
     assert [medal["name"] for medal in medals] == [*ORDER, "???"]

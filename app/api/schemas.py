@@ -4,7 +4,7 @@ Responses are built field by field and never contain a Turn, so an option's effe
 cannot leak. Lessons appear only in the debrief.
 """
 
-from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
@@ -12,7 +12,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth import PASSWORD_MAX, PASSWORD_MIN, USERNAME_PATTERN
-from app.game import MITRE_TECHNIQUES, Meters, Run, Turn, rank, score
+from app.game import MITRE_TECHNIQUES, Kind, Meters, Run, Turn, rank, score
 from app.stories import Story
 
 
@@ -49,6 +49,14 @@ class PictureChoice(RequestBody):
     picture: str | None  # None must be sent, not left out
 
 
+class PurchaseRequest(RequestBody):
+    item: str  # no price: it comes from the server
+
+
+class FrameChoice(RequestBody):
+    frame: str | None  # None must be sent, not left out
+
+
 class RegisteredView(BaseModel):
     username: str
 
@@ -59,10 +67,16 @@ class PictureView(BaseModel):
     url: str
 
 
+class FrameView(BaseModel):
+    id: str  # also the name of its style
+    name: str  # "???": a secret that the user who asks has not unlocked
+
+
 class LoginView(BaseModel):
     token: str
     username: str  # as typed at registration
     picture: PictureView | None  # None: the first letter of the username
+    frame: FrameView | None
     expires_at: datetime
 
 
@@ -122,10 +136,28 @@ class MedalName(BaseModel):
     url: str
 
 
+class UnlockedSecret(BaseModel):
+    kind: Kind
+    id: str
+    name: str
+    url: str | None  # None for a frame, which is a style
+
+
+@dataclass(frozen=True)
+class Outcome:
+    """What a finished run brought its user."""
+
+    points: int
+    medals: list[MedalName]  # those that this run was the first to earn
+    secrets: list[UnlockedSecret]  # those that this run unlocked
+
+
 class Result(BaseModel):
     score: int
     rank: str
+    points: int  # what this run added to the balance
     medals: list[MedalName]  # those that this run was the first to earn
+    secrets: list[UnlockedSecret]  # those that this run unlocked
     debrief: Debrief | None  # None if the lessons of a saved run are not known
 
 
@@ -162,6 +194,7 @@ class LeaderboardEntry(BaseModel):
     story: StoryName
     you: bool  # the user who asks
     picture: PictureView | None  # an upload as its address only
+    frame: FrameView | None
     medal: MedalName | None  # the displayed one
 
 
@@ -182,16 +215,47 @@ class ProfileView(BaseModel):
     best_score: int | None  # None without runs
     medal: MedalName | None  # the displayed one
     picture: PictureView | None  # None: the first letter of the username
+    frame: FrameView | None
     medals: list[MedalView]
     pictures: list[PictureView]  # those that this user can choose
+
+
+class StoreItem(BaseModel):
+    id: str
+    kind: Kind
+    name: str
+    price: int
+    missing: int  # points; 0 if it is owned or can be bought
+    url: str | None  # None for a frame, which is a style
+    owned: bool
+    used: bool
+
+
+class SecretView(BaseModel):
+    """While it is locked, only the kind is known: the name is "???", the rest is None."""
+
+    kind: Kind
+    name: str
+    id: str | None
+    rule: str | None
+    url: str | None  # also None for a frame, which is a style
+    used: bool
+
+
+class StoreView(BaseModel):
+    balance: int
+    picture: PictureView | None  # None: the first letter of the username
+    frame: FrameView | None
+    items: list[StoreItem]
+    secrets: list[SecretView]
 
 
 def story_summary(story: Story) -> StorySummary:
     return StorySummary(id=story.id, title=story.title, intro=story.intro)
 
 
-def run_view(run: Run, story: Story, medals: Sequence[MedalName] = ()) -> RunView:
-    """`medals` are those that a finished run was the first to earn."""
+def run_view(run: Run, story: Story, outcome: Outcome | None = None) -> RunView:
+    """A finished run needs its outcome."""
     return RunView(
         id=run.id,
         mode=run.mode,
@@ -200,7 +264,7 @@ def run_view(run: Run, story: Story, medals: Sequence[MedalName] = ()) -> RunVie
         path=run.path,
         meters=meters_view(run.meters),
         turn=None if run.finished else turn_view(run.turns[-1]),
-        result=result_view(run, medals) if run.finished else None,
+        result=result_view(run, outcome) if run.finished else None,
     )
 
 
@@ -227,12 +291,14 @@ def turn_view(turn: Turn) -> TurnView:
     )
 
 
-def result_view(run: Run, medals: Sequence[MedalName]) -> Result:
+def result_view(run: Run, outcome: Outcome) -> Result:
     points = score(run.meters)
     return Result(
         score=points,
         rank=rank(points),
-        medals=list(medals),
+        points=outcome.points,
+        medals=outcome.medals,
+        secrets=outcome.secrets,
         debrief=debrief_view(run),
     )
 

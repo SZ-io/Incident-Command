@@ -169,7 +169,13 @@ def test_check_3_wrong_then_correct_password(client):
     before = datetime.now(UTC)
     right = login(client)
     assert right.status_code == 200
-    assert right.json().keys() == {"token", "username", "picture", "expires_at"}
+    assert right.json().keys() == {
+        "token",
+        "username",
+        "picture",
+        "frame",
+        "expires_at",
+    }
     expires_at = datetime.fromisoformat(right.json()["expires_at"])
     assert timedelta(0) <= expires_at - before - auth.TOKEN_LIFE < timedelta(minutes=1)
     assert start(client, bearer(right.json()["token"])).status_code == 201

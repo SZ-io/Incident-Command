@@ -21,6 +21,7 @@ app.add_exception_handler(RequestValidationError, api.invalid_request)
 app.include_router(api.accounts_router)
 app.include_router(api.router)
 app.include_router(api.profile_router)
+app.include_router(api.store_router)
 app.include_router(web.router)
 app.mount("/static", StaticFiles(directory=web.STATIC), name="static")
 
