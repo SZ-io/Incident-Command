@@ -51,7 +51,7 @@ Milestones and issues from GitHub, as of 2026-12-30. GitHub is the source; every
 | Issue | Title | Status |
 |---|---|---|
 | [#21](https://github.com/SZ-io/Incident-Command/issues/21) | OpenRouter client | Open |
-| [#22](https://github.com/SZ-io/Incident-Command/issues/22) | Prompt and technique list | Open |
+| [#22](https://github.com/SZ-io/Incident-Command/issues/22) | Prompt and technique list. Its plan also decides two open gaps of the validator: a character limit and hidden forms of addresses ([details](verification/M2-accounts-and-data.md#open)) | Open |
 | [#23](https://github.com/SZ-io/Incident-Command/issues/23) | Live turns and retry | Open |
 | [#24](https://github.com/SZ-io/Incident-Command/issues/24) | Prefetch | Open |
 | [#25](https://github.com/SZ-io/Incident-Command/issues/25) | AI debrief | Open |
@@ -64,7 +64,7 @@ Milestones and issues from GitHub, as of 2026-12-30. GitHub is the source; every
 
 | Issue | Title | Status |
 |---|---|---|
-| [#30](https://github.com/SZ-io/Incident-Command/issues/30) | Fix review findings | Open |
+| [#30](https://github.com/SZ-io/Incident-Command/issues/30) | Fix review findings. From review 1: limit the requests at once, refuse large request bodies, and run the database tests on Postgres in CI ([details](verification/M2-accounts-and-data.md#open)) | Open |
 | [#31](https://github.com/SZ-io/Incident-Command/issues/31) | Deploy and auto-deploy | Open |
 | [#32](https://github.com/SZ-io/Incident-Command/issues/32) | README and docs | Open |
 | [#33](https://github.com/SZ-io/Incident-Command/issues/33) | Demo | Open |
