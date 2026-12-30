@@ -1,6 +1,6 @@
 // Builds each screen from data. Every text goes through el(), which uses textContent.
-// Buttons carry data-act (and data-option, data-story, data-run, data-mode or data-id); app.js
-// handles the clicks.
+// Buttons carry data-act (and data-option, data-story, data-run, data-mode, data-id or data-kind);
+// app.js handles the clicks.
 
 const METERS = {
   uptime: "How much of the service stays available. Higher is better.",
@@ -23,6 +23,7 @@ const MENU = [
   { act: "runs", icon: "clock", text: "My runs" },
   { act: "leaderboard", icon: "trophy", text: "Leaderboard" },
   { act: "profile", icon: "person", text: "Profile" },
+  { act: "store", icon: "bag", text: "Store" },
 ];
 
 const SVG = "http://www.w3.org/2000/svg"; // a name, not an address: nothing is loaded
@@ -32,6 +33,7 @@ const ICONS = {
   trophy: "M7 4h10v5a5 5 0 0 1-10 0zM7 6H4c0 3 1 5 3.5 5M17 6h3c0 3-1 5-3.5 5M12 14v4M8 20h8",
   person: "M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21c1-5 4-7 8-7s7 2 8 7",
   lock: "M7 11h10a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2zM8 11V8a4 4 0 0 1 8 0v3",
+  bag: "M5 8h14l1 12H4zM9 8a3 3 0 0 1 6 0",
   exit: "M14 4H5v16h9M10 12h11M17 8l4 4-4 4",
 };
 const BRAND = "M16 2l12 5v9c0 7-5 11-12 14C9 27 4 23 4 16V7zM9 17h4l2-6 3 10 2-4h3";
@@ -117,17 +119,24 @@ function image(className, url, alt = "") {
   return node;
 }
 
-/** The player's picture. Without one, or if it cannot be loaded, the first letter. */
-function avatar(username, picture) {
-  const letter = decoration("span", username[0].toUpperCase());
-  if (!picture) return el("span", "avatar", letter);
-  const face = image("", picture.url, `Picture: ${picture.name}`);
-  face.addEventListener("error", () => face.replaceWith(letter));
-  return el("span", "avatar", face);
+/**
+ * The player's picture in its frame. Without a picture, or if it cannot be loaded, the
+ * first letter. `frame` is null for none. Its ID is the class of its style.
+ */
+function avatar(username, picture, frame) {
+  const letter = hidden(el("span", "letter", username[0].toUpperCase()));
+  let face = letter;
+  if (picture) {
+    face = image("", picture.url, `Picture: ${picture.name}`);
+    face.addEventListener("error", () => face.replaceWith(letter));
+  }
+  if (!frame) return el("span", "avatar", face);
+  const name = el("span", "sr", `Frame: ${frame.name}`);
+  return el("span", `avatar framed ${frame.id}`, face, name);
 }
 
 /** Above every screen of a logged-in player. `page` is the `act` of the open page. */
-function menu(username, picture, page = "game", disabled = false) {
+function menu({ username, picture, frame }, page = "game", disabled = false) {
   const pages = MENU.map((item) => {
     const words = el("span", "text", item.text);
     const node = namedButton("tab", item.act, item.text, icon(item.icon), words);
@@ -144,7 +153,7 @@ function menu(username, picture, page = "game", disabled = false) {
     "menu",
     hidden(el("span", "logo", brand(), words)),
     el("div", "pages", ...pages),
-    el("div", "user", avatar(username, picture), name, logOut),
+    el("div", "user", avatar(username, picture, frame), name, logOut),
   );
   bar.ariaLabel = "Main";
   return bar;
@@ -228,7 +237,8 @@ const alreadyCounted = (finished) =>
     ),
   );
 
-const unreachable = (afterChoice) =>
+/** `doubt` is what may have been lost with the request, or nothing. */
+const unreachable = (doubt) =>
   focusTarget(
     el(
       "div",
@@ -237,7 +247,7 @@ const unreachable = (afterChoice) =>
         "p",
         "",
         "Can't reach the server.",
-        afterChoice ? " Your choice may not have been counted." : "",
+        doubt && ` ${doubt}`,
       ),
       button("go", "retry", {}, "Try again"),
     ),
@@ -246,7 +256,7 @@ const unreachable = (afterChoice) =>
 /** `message` is "counted", "unreachable" or nothing. */
 function runMessage(message, run) {
   if (message === "counted") return alreadyCounted(run.status === "finished");
-  if (message === "unreachable") return unreachable(true);
+  if (message === "unreachable") return unreachable("Your choice may not have been counted.");
   return null;
 }
 
@@ -556,16 +566,17 @@ function rankBox(rank) {
   return box;
 }
 
-/** The rank, the score and how it is computed. `heading` is the score's element. */
-const scoreHead = (rank, heading, start) =>
+/** The rank, the score, the points and how the score is computed. `heading` is the score's element. */
+const scoreHead = (result, heading, start) =>
   el(
     "div",
     "head",
-    rankBox(rank),
+    rankBox(result.rank),
     el(
       "div",
       "",
       heading,
+      gain(result),
       el(
         "p",
         "dim",
@@ -624,17 +635,24 @@ function lessons(debrief, mode) {
   );
 }
 
-/** The medals that this run was the first to earn, or null for none. */
-function wonMedals(medals) {
-  if (!medals.length) return null;
-  const entry = ({ name, url }) =>
-    el(
-      "li",
-      "",
-      image("", url),
-      el("div", "", el("span", "", "Medal earned"), el("b", "", name)),
-    );
-  return el("ul", "won", ...medals.map(entry));
+/** "1 point", or "N points". */
+export const count = (points) => `${points} point${Number(points) === 1 ? "" : "s"}`;
+
+const gain = ({ points }) => el("p", "gain", `+${count(points)}`);
+
+/** The medals and secrets that this run was the first to bring, or null for none. */
+function won({ medals, secrets }) {
+  if (!medals.length && !secrets.length) return null;
+  const entry = (what, name, sign) =>
+    el("li", "", sign, el("div", "", el("small", "", what), el("b", "", name)));
+  const sign = ({ kind, id, name, url }) =>
+    kind === "frame" ? hidden(avatar("★", null, { id, name })) : image("", url);
+  return el(
+    "ul",
+    "won",
+    ...medals.map(({ name, url }) => entry("Medal earned", name, image("", url))),
+    ...secrets.map((secret) => entry("Secret unlocked", secret.name, sign(secret))),
+  );
 }
 
 /** `start` is the starting meters, or null if this tab does not know them. */
@@ -645,8 +663,8 @@ export function debrief(run, start, message) {
     content: [
       topBar(run.mode, "INCIDENT CLOSED", "POST-INCIDENT DEBRIEF"),
       runMessage(message, run),
-      scoreHead(result.rank, focusTarget(scoreHeading(result)), start),
-      wonMedals(result.medals),
+      scoreHead(result, focusTarget(scoreHeading(result)), start),
+      won(result),
       results(run.meters, start),
       lessons(result.debrief, run.mode),
       pathLine(run.path),
@@ -662,9 +680,15 @@ export function debrief(run, start, message) {
 
 /** What the status line reads out: the rank box comes before the focused heading. */
 export function spokenResult({ result }) {
-  const spoken = `Incident closed. Score ${result.score}, rank ${result.rank}.`;
-  if (!result.medals.length) return spoken;
-  return `${spoken} Medal earned: ${result.medals.map(({ name }) => name).join(", ")}.`;
+  const { score, rank, points, medals, secrets } = result;
+  const names = (things) => things.map(({ name }) => name).join(", ");
+  return [
+    `Incident closed. Score ${score}, rank ${rank}. ${count(points)} earned.`,
+    medals.length && `Medal earned: ${names(medals)}.`,
+    secrets.length && `Secret unlocked: ${names(secrets)}.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 // My runs and one saved run
@@ -747,7 +771,7 @@ const playerName = ({ username, medal, you }, face) =>
 /** One place. `isLarge` is for the first three, where the score comes first. */
 function placeEntry(entry, place, isLarge) {
   const score = el("span", "total", el("span", "sr", "Score "), `${entry.score}`);
-  const face = avatar(entry.username, entry.picture);
+  const face = avatar(entry.username, entry.picture, entry.frame);
   const title = el("span", "title", runTitle(entry));
   return el(
     "li",
@@ -833,8 +857,9 @@ function pictureEntry({ id, name, url }, used) {
 const partHeading = (title, text) =>
   el("div", "sub", el("h2", "", title), el("p", "dim", text));
 
-/** The picture, the name, the displayed medal and three numbers. */
-function profileHead({ username, picture, medal, runs, best_score: best, medals }, name) {
+/** The picture in its frame, the name, the displayed medal and three numbers. */
+function profileHead(profile, name) {
+  const { username, picture, frame, medal, runs, best_score: best, medals } = profile;
   const stat = (label, value) =>
     el("div", "", el("dt", "", label), el("dd", "", `${value}`)); // el() skips the number 0
   const earned = medals.filter((medal) => medal.earned).length;
@@ -844,7 +869,7 @@ function profileHead({ username, picture, medal, runs, best_score: best, medals 
   return el(
     "div",
     "me1",
-    avatar(username, picture),
+    avatar(username, picture, frame),
     el("div", "", name, el("p", "shown", ...shown)),
     el(
       "dl",
@@ -906,6 +931,126 @@ export function profile(profile, { keep, message } = {}) {
   };
 }
 
+// The store
+
+/** A price: the first press asks, and the second one buys. */
+export function showPrice(node) {
+  const { name, price } = node.dataset;
+  node.dataset.act = "ask";
+  node.replaceChildren(hidden(el("span", "coin")), price);
+  node.ariaLabel = `Buy ${name} for ${count(price)}`;
+}
+
+/** After the first press. */
+export function ask(node) {
+  const { name, price } = node.dataset;
+  node.dataset.act = "buy";
+  node.textContent = `Buy for ${price}?`;
+  node.ariaLabel = `Buy for ${price}? ${name}`;
+}
+
+function priceButton({ id, name, price, missing }) {
+  const node = button("", "ask", { id, name, price });
+  showPrice(node);
+  node.disabled = missing > 0;
+  return node;
+}
+
+/** For an owned item or an unlocked secret. A picture in use has no action. */
+function wearButton({ id, kind, name, used }) {
+  const node = button("", "wear", { id, kind }, used ? "✓ In use" : "Use");
+  if (used && kind === "picture") delete node.dataset.act;
+  node.ariaLabel = `Use ${name}`;
+  node.setAttribute("aria-pressed", String(used));
+  return node;
+}
+
+const LOCKED = { picture: "Secret picture", frame: "Secret frame" };
+
+/**
+ * `keep` is the ID of the item whose button keeps the focus. `message` says what happened
+ * to a purchase.
+ */
+export function store(store, username, { keep, message } = {}) {
+  /** A picture, or the player's own one in the frame. The name stands below it. */
+  const look = ({ id, kind, name, url }) =>
+    kind === "frame"
+      ? hidden(avatar(username, store.picture, { id, name }))
+      : el("span", "avatar", image("", url));
+  const item = (item) => {
+    const { name, owned, missing } = item;
+    return el(
+      "li",
+      owned ? "own" : missing ? "poor" : "",
+      look(item),
+      el("h3", "", name),
+      missing ? el("small", "", `${count(missing)} missing`) : null,
+      owned ? wearButton(item) : priceButton(item),
+    );
+  };
+  const secret = (secret) =>
+    secret.id
+      ? el(
+          "li",
+          "own",
+          look(secret),
+          el("h3", "", secret.name),
+          el("small", "", secret.rule),
+          wearButton(secret),
+        )
+      : el(
+          "li",
+          "",
+          hidden(el("span", "unknown", "?")),
+          el("h3", "", secret.name),
+          el("small", "", LOCKED[secret.kind]),
+        );
+  const goods = (kind) =>
+    el("ul", "goods", ...store.items.filter((item) => item.kind === kind).map(item));
+
+  const pictures = partHeading("Pictures", "Threats and tools");
+  const list = el(
+    "div",
+    "",
+    pictures,
+    goods("picture"),
+    partHeading("Frames", "Around your picture, in the menu and on the leaderboard"),
+    goods("frame"),
+    partHeading("Not for sale", "Two secrets. Find them yourself."),
+    el("ul", "goods", ...store.secrets.map(secret)),
+  );
+  const kept = keep && list.querySelector(`button[data-id="${keep}"]`);
+  if (kept) kept.dataset.focus = "";
+  else focusTarget(pictures.querySelector("h2"));
+  return {
+    title: "Store",
+    page: "store",
+    stays: Boolean(kept),
+    content: [
+      topBar(null, "STANDBY", "INCIDENT COMMAND // STORE"),
+      message ? focusTarget(el("p", "say", message)) : null,
+      el(
+        "div",
+        "balance",
+        el(
+          "strong",
+          "",
+          hidden(el("span", "coin")),
+          `${store.balance}`, // as text: el() skips the number 0
+          el("span", "sr", " points"),
+        ),
+        el(
+          "p",
+          "",
+          "A live run earns its score in points. " +
+            "An offline story pays only when you beat your best score in it.",
+        ),
+      ),
+      list,
+    ],
+  };
+}
+
 const backToRuns = () =>
   el("div", "acts", button("go", "runs", {}, "Back to My runs"));
 
@@ -918,8 +1063,8 @@ export function savedRun(run) {
     content: [
       topBar(run.mode, "INCIDENT CLOSED", "POST-INCIDENT DEBRIEF"),
       focusTarget(el("h2", "saved", runTitle(run))),
-      scoreHead(result.rank, scoreHeading(result), null),
-      wonMedals(result.medals),
+      scoreHead(result, scoreHeading(result), null),
+      won(result),
       results(run.meters, null),
       lessons(result.debrief, run.mode),
       pathLine(run.path),
@@ -973,25 +1118,26 @@ export function lost(run) {
 
 /**
  * Nothing to show but the message: the story list, a start or a page load failed.
- * `page` is the menu item of the page that failed, or nothing for the game.
+ * `page` is the menu item of the page that failed, or nothing for the game. `doubt` is
+ * what may have been lost.
  */
-export function offline(page) {
+export function offline(page, doubt) {
   return {
     title: "Can't reach the server",
     page,
-    content: [topBar("offline", "STANDBY"), unreachable(false)],
+    content: [topBar("offline", "STANDBY"), unreachable(doubt)],
   };
 }
 
 /**
- * Put a screen on the page, under the menu if `username` is not null.
+ * Put a screen on the page, under the menu if `user.username` is not null.
  * A message comes before the heading, so it gets the focus. A screen that `stays` is
  * a change of the one before it, so the page does not scroll.
  */
-export function show(game, screen, moveFocus, username, picture) {
+export function show(game, screen, moveFocus, user) {
   const win = el("div", screen.split ? "win split" : "win", ...screen.content);
   game.replaceChildren(win);
-  if (username) game.prepend(menu(username, picture, screen.page, Boolean(screen.waits)));
+  if (user.username) game.prepend(menu(user, screen.page, Boolean(screen.waits)));
   document.title = `${screen.title} - Incident Command`;
   for (const fill of win.querySelectorAll("[data-width]")) {
     fill.getBoundingClientRect(); // draw the old width first, so the bar moves

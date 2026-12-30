@@ -11,8 +11,8 @@ export class ApiError extends Error {
   }
 }
 
-// The login of this tab: { token, username, picture }, or null. The picture is null for
-// the first letter of the username. sessionStorage keeps the login for a refresh. Without
+// The login of this tab: { token, username, picture, frame }, or null. The picture is null
+// for the first letter of the username, and the frame for none. sessionStorage keeps the login for a refresh. Without
 // sessionStorage it lasts until the page is closed or refreshed.
 
 let login = null;
@@ -28,11 +28,19 @@ function setLogin(next) {
 /** A damaged token would make every fetch() throw, so it counts as no login. */
 function restoreLogin() {
   try {
-    const { token, username, picture } = JSON.parse(sessionStorage.getItem(SAVED_LOGIN));
+    const saved = JSON.parse(sessionStorage.getItem(SAVED_LOGIN));
+    const { token, username, picture, frame } = saved;
     const isText = typeof token === "string" && typeof username === "string";
     if (isText && /^[\w-]+$/.test(token) && username) {
       const isPicture = ["name", "url"].every((key) => typeof picture?.[key] === "string");
-      login = { token, username, picture: isPicture ? picture : null };
+      // The ID of a frame becomes a class, so it must look like one.
+      const isFrame = typeof frame?.name === "string" && /^[a-z-]+$/.test(frame.id);
+      login = {
+        token,
+        username,
+        picture: isPicture ? picture : null,
+        frame: isFrame ? frame : null,
+      };
       return;
     }
   } catch {}
@@ -46,6 +54,9 @@ export const username = () => login?.username ?? null;
 
 /** The picture of the logged-in user, or null. */
 export const picture = () => login?.picture ?? null;
+
+/** The frame of the logged-in user, or null. */
+export const frame = () => login?.frame ?? null;
 
 // Requests
 
@@ -90,13 +101,17 @@ export const readRun = (id) => request(runPath(id));
 export const choose = (id, turn, option) =>
   request(`${runPath(id)}/choices`, { body: { turn, option } });
 
-// The profile. Every answer is the whole profile, and holds the picture for the menu.
+// The profile and the store. Every answer is the whole page, and holds the picture and the
+// frame for the menu.
 
-async function profileRequest(path, options) {
-  const profile = await request(`/profile${path}`, options);
-  if (login) setLogin({ ...login, picture: profile.picture });
-  return profile;
+async function pageRequest(path, options) {
+  const page = await request(path, options);
+  if (login) setLogin({ ...login, picture: page.picture, frame: page.frame });
+  return page;
 }
+
+const profileRequest = (path, options) => pageRequest(`/profile${path}`, options);
+const storeRequest = (path, options) => pageRequest(`/store${path}`, options);
 
 /** `id` is null for no medal, and for no picture. */
 export const profile = () => profileRequest("");
@@ -107,14 +122,23 @@ export const setPicture = (id) =>
 export const upload = (blob) => profileRequest("/upload", { method: "PUT", file: blob });
 export const removeUpload = () => profileRequest("/upload", { method: "DELETE" });
 
+export const store = () => storeRequest("");
+export const buy = (item) => storeRequest("/purchases", { body: { item } });
+
+/** `id` is null for the first letter, and for no frame. */
+export const wearPicture = (id) =>
+  storeRequest("/picture", { method: "PUT", body: { picture: id } });
+export const wearFrame = (id) =>
+  storeRequest("/frame", { method: "PUT", body: { frame: id } });
+
 /** Creates the account. It does not log in. */
 export const register = (username, password) =>
   request("/register", { body: { username, password } });
 
 export async function logIn(name, password) {
   const body = { username: name, password };
-  const { token, username, picture } = await request("/login", { body });
-  setLogin({ token, username, picture });
+  const { token, username, picture, frame } = await request("/login", { body });
+  setLogin({ token, username, picture, frame });
 }
 
 /** Clears the tab first, then tells the server. False if the server may not know. */

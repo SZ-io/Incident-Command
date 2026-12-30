@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from app import auth
 from app.api.pictures import PICTURES
-from app.game import MEDALS
+from app.game import ITEMS, MEDALS, SECRETS
 from app.main import app
 from app.web import STATIC
 
@@ -120,6 +120,11 @@ def test_every_medal_and_picture_has_a_drawing(client):
     medals = {"hidden", *(medal.id for medal in MEDALS)}
     drawings = {f"medals/{id}.svg" for id in medals}
     drawings |= {f"pictures/{id}.svg" for id, _name in PICTURES}
+    drawings |= {
+        f"pictures/{thing.id}.svg"
+        for thing in (*ITEMS, *SECRETS)
+        if thing.kind == "picture"
+    }
     files = {p.relative_to(STATIC).as_posix() for p in STATIC.glob("*/*.svg")}
     assert files == drawings
     for name in drawings:
@@ -137,12 +142,24 @@ def test_active_drawings_are_caught(bad):
     assert ACTIVE_SVG.search(bad)
 
 
-def test_the_browser_files_do_not_name_the_secret_medal():
-    [secret] = [medal for medal in MEDALS if medal.secret]
+def test_every_frame_has_a_style():
+    style = (STATIC / "style.css").read_text(encoding="utf-8")
+    for thing in (*ITEMS, *SECRETS):
+        if thing.kind == "frame":
+            assert re.search(rf"^\.{thing.id}\{{box-shadow:", style, re.MULTILINE), (
+                thing.id
+            )
+
+
+def test_the_browser_files_do_not_name_a_secret():
+    secrets = [medal for medal in MEDALS if medal.secret] + list(SECRETS)
+    words = ["fired", "boss", "legend", "nine medals", "different ways"]
+    assert all(any(w in s.name.lower() for w in words) for s in secrets)
     for path in STATIC.rglob("*"):
         if path.suffix in {".js", ".css", ".html", ".svg"}:
-            text = path.read_text(encoding="utf-8")
-            assert "fired" not in text and secret.rule not in text, path.name
+            text = f"{path.name} {path.read_text(encoding='utf-8')}".lower()
+            for word in [*words, *(secret.rule.lower() for secret in secrets)]:
+                assert word not in text, path.name
 
 
 def has_outside_url(text: str) -> bool:
