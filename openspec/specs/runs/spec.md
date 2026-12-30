@@ -233,7 +233,7 @@ If the story of a saved offline run no longer exists, or the saved path no longe
 - **THEN** the page shows "Live incident", the saved result, and "The debrief of a live run is not saved."
 
 ### Requirement: Leaderboard rows
-Each row SHALL hold the username, score, rank, mode, story ID and title, the player's picture and displayed medal, and whether it is the user who asks. A row SHALL NOT hold the path, run ID, user ID or lessons. Neither the leaderboard nor the profile SHALL load the content of uploaded pictures.
+Each row SHALL hold the username, score, rank, mode, story ID and title, the player's picture, frame and displayed medal, and whether it is the user who asks. A row SHALL NOT hold the path, run ID, user ID or lessons. Neither the leaderboard nor the profile SHALL load the content of uploaded pictures.
 
 #### Scenario: Nothing that gives away a path
 - **WHEN** Omer asks for the leaderboard and Dana's run with path A, A, C is on it
@@ -255,8 +255,17 @@ Each row SHALL hold the username, score, rank, mode, story ID and title, the pla
 - **WHEN** Dana's picture is an upload and Omer asks for the leaderboard
 - **THEN** Dana's row holds the random address of the picture, and not the picture itself
 
+#### Scenario: Frame
+- **WHEN** Dana uses Gold frame, Omer uses none, and Noa asks for the leaderboard
+- **THEN** Dana's row holds Gold frame, and Omer's row holds no frame
+- **AND** no row holds a balance, a purchase or a list of items
+
+#### Scenario: Number of queries
+- **WHEN** the leaderboard holds 2 players and later 20, most of them with a picture, a frame and a medal
+- **THEN** the server sends the same number of queries to the database both times
+
 ### Requirement: Leaderboard page
-The browser SHALL show the leaderboard with the first three places large and the others as rows. Each player SHALL have a place from 1 to 20, a rank, score, username, mode and story title, with the picture or the first letter of the username, and the displayed medal if there is one. As in "My runs", the page SHALL show the story ID if the title is missing, and "Live incident" for a live run. The player's own row SHALL have the word "You". Screen readers SHALL read the places in order.
+The browser SHALL show the leaderboard with the first three places large and the others as rows. Each player SHALL have a place from 1 to 20, a rank, score, username, mode and story title, with the picture or the first letter of the username, its frame, and the displayed medal if there is one. As in "My runs", the page SHALL show the story ID if the title is missing, and "Live incident" for a live run. The player's own row SHALL have the word "You". Screen readers SHALL read the places in order.
 
 #### Scenario: Six players
 - **WHEN** six players are on the leaderboard and Dana, in place 3, opens the page
@@ -291,3 +300,8 @@ The browser SHALL show the leaderboard with the first three places large and the
 #### Scenario: Pictures and medals on a phone
 - **WHEN** a player with a 20-character username, a picture and a medal is in place 2 and another one in place 5, on a screen 360 pixels wide
 - **THEN** every part of both places is visible and the page does not scroll sideways
+
+#### Scenario: Frames
+- **WHEN** Dana in place 1 uses Gold frame and Omer in place 5 uses Neon frame around the letter "O"
+- **THEN** both frames are shown in full, on a computer and on a screen 360 pixels wide
+- **AND** a screen reader reads each frame by its name

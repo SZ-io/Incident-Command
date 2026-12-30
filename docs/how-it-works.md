@@ -1,6 +1,6 @@
 # How it works
 
-This page covers the parts that exist so far: the turn validator, the scoring, the offline stories, accounts, the game API, medals, the profile and the browser screens.
+This page covers the parts that exist so far: the turn validator, the scoring, the offline stories, accounts, the game API, medals, the profile, points and the store, and the browser screens.
 
 ## Turn validator
 
@@ -110,7 +110,7 @@ A player registers, logs in and gets a token. Every request about a run must car
 | Route | Send | Returns |
 |---|---|---|
 | `POST /api/register` | `{"username": "Dana", "password": "correct-horse"}` | 201 and the username. It does not log in |
-| `POST /api/login` | The same two fields | A token, the username as typed at registration, the picture or null, and `expires_at` (UTC) |
+| `POST /api/login` | The same two fields | A token, the username as typed at registration, the picture or null, the frame or null, and `expires_at` (UTC) |
 | `POST /api/logout` | The token | 204, and the token stops working at once |
 
 The token goes in a header: `Authorization: Bearer <token>`.
@@ -149,7 +149,7 @@ The API lets a logged-in player play an offline story from start to end. It has 
 | `POST /api/runs/{run_id}/choices` | `{"turn": 1, "option": "A"}` | The run after the choice |
 | `GET /api/leaderboard` | | The best run of each player, best first, at most 20 players |
 
-`POST /api/runs`, `GET /api/runs/{run_id}` and `POST /api/runs/{run_id}/choices` return a run in the same form: its ID, mode, status, story, path, meters, `turn` and `result`. While the run is being played, `turn` holds the current turn and `result` is null. After the third choice, `turn` is null and `result` holds the score, the rank, the [medals](#medals) that this run was the first to earn, and the debrief: the lessons of the three chosen options, in turn order.
+`POST /api/runs`, `GET /api/runs/{run_id}` and `POST /api/runs/{run_id}/choices` return a run in the same form: its ID, mode, status, story, path, meters, `turn` and `result`. While the run is being played, `turn` holds the current turn and `result` is null. After the third choice, `turn` is null and `result` holds the score, the rank, the [points](#points-and-the-store) that this run earned, the [medals](#medals) that it was the first to earn, the secrets that it unlocked, and the debrief: the lessons of the three chosen options, in turn order.
 
 - The meter changes of an option are never sent. Lessons are sent only in the debrief.
 - Exposure is sent as the raw meter, where lower is better.
@@ -179,7 +179,8 @@ The last response, with the lessons left out:
   "path": "AAC",
   "meters": {"uptime": 95, "exposure": 0, "evidence": 95, "speed": 70},
   "turn": null,
-  "result": {"score": 90, "rank": "S", "medals": [...], "debrief": {"lessons": [...]}}
+  "result": {"score": 90, "rank": "S", "points": 90, "medals": [...], "secrets": [],
+             "debrief": {"lessons": [...]}}
 }
 ```
 
@@ -187,19 +188,20 @@ The last response, with the lessons left out:
 
 Each player with a finished run has one row: the run with the highest score, live or offline. If a player has that score several times, the run that finished first counts. The rows are sorted by score, and for equal scores the run that finished earlier comes first.
 
-`you` is true on the row of the user who asks. `picture` and `medal` are the player's picture and displayed medal, or null; an uploaded picture is sent only as its address. A row never holds the path, the run ID, the user ID or the lessons, because the path would give away the best choices.
+`you` is true on the row of the user who asks. `picture`, `frame` and `medal` are the player's picture, frame and displayed medal, or null; an uploaded picture is sent only as its address. A row never holds the path, the run ID, the user ID or the lessons, because the path would give away the best choices.
 
-Example: Dana finished two runs, with 90 and then 58, uses the picture Robot and displays Good call. Omer finished one with 58 and chose nothing. Dana gets:
+Example: Dana finished two runs, with 90 and then 58, uses the picture Robot in Neon frame and displays Good call. Omer finished one with 58 and chose nothing. Dana gets:
 
 ```text
 [
   {"username": "Dana", "score": 90, "rank": "S", "mode": "offline",
    "story": {"id": "cicd-token-leak", "title": "CI/CD token leak"}, "you": true,
    "picture": {"id": "robot", "name": "Robot", "url": "/static/pictures/robot.svg"},
+   "frame": {"id": "neon-frame", "name": "Neon frame"},
    "medal": {"id": "good", "name": "Good call", "url": "/static/medals/good.svg"}},
   {"username": "Omer", "score": 58, "rank": "C", "mode": "offline",
    "story": {"id": "cicd-token-leak", "title": "CI/CD token leak"}, "you": false,
-   "picture": null, "medal": null}
+   "picture": null, "frame": null, "medal": null}
 ]
 ```
 
@@ -207,7 +209,7 @@ If nobody has finished a run, the answer is `[]`. As in My runs, a live run has 
 
 ### When a request is rejected
 
-A rejected request never changes a run. These are the answers of the account routes and the game routes. Those of the profile are in [Profile API](#profile-api):
+A rejected request never changes a run. These are the answers of the account routes and the game routes. Those of the profile are in [Profile API](#profile-api), and those of the store in [Points and the store](#points-and-the-store):
 
 | Status | Reason |
 |---|---|
@@ -282,7 +284,7 @@ Each route needs a token and reaches only the profile of that user. The last one
 | `DELETE /api/profile/upload` | | The profile, also if there was no upload |
 | `GET /api/pictures/{key}` | No token | The uploaded picture |
 
-The profile holds the username, the number of finished runs, the best score (null without runs), the displayed medal, the picture, all medals with their rules, and the pictures this user can choose: eight ready-made ones, and the upload if there is one.
+The profile holds the username, the number of finished runs, the best score (null without runs), the displayed medal, the picture, the frame, all medals with their rules, and the pictures this user can choose: eight ready-made ones, the bought ones, the secret one if it is unlocked, and the upload if there is one.
 
 - Only an earned medal can be displayed.
 - Choosing another picture keeps the upload. Removing the upload clears the picture only if the upload was in use.
@@ -296,10 +298,97 @@ A rejected request changes nothing:
 | 401 | `not logged in` | As for the other routes. It comes before the checks of an upload |
 | 404 | `picture not found` | No upload has this address, or not any more |
 | 409 | `you have not earned this medal` | Also for a medal that does not exist, so the answer gives nothing away |
-| 409 | `you cannot choose this picture` | The picture does not exist, or there is no upload |
+| 409 | `you cannot choose this picture` | The picture does not exist, was not bought or is a locked secret, or there is no upload |
 | 413 | `the picture is larger than 300 KB` | The server stops reading there |
 | 415 | `the picture must be PNG, JPEG or WebP` | Also for an empty upload |
 | 422 | A list, as above | The field is missing, has another type, or there is an extra field |
+
+## Points and the store
+
+A finished run earns points, and the store sells pictures and frames for them. Code works the points out from the saved runs each time they are needed, so runs from before the store count, and nothing about them is stored.
+
+- **A live run** earns its score.
+- **An offline run** earns only what its score adds to the player's best earlier score in the same story.
+- **The balance** is all points minus the prices that were paid.
+
+Example: `cicd-token-leak`, four times.
+
+| Run | Score | Best before | Points | All points |
+|---|---|---|---|---|
+| 1 | 58 | none | 58 | 58 |
+| 2 | 83 | 58 | 25 | 83 |
+| 3 | 70 | 83 | 0 | 83 |
+| 4 | 90 | 83 | 7 | 90 |
+
+### Items
+
+| Pictures | | Frames | |
+|---|---|---|---|
+| Night coffee | 20 | Neon frame | 50 |
+| Terminal | 30 | Gold frame | 150 |
+| Bug, Phishing | 40 | Red alert frame | 100 |
+| Stolen key, Firewall | 60 | Glitch frame | 200 |
+| Siren | 80 | | |
+| Radar | 90 | | |
+| Shield, Malware | 120 | | |
+| Server on fire | 200 | | |
+| Rubber duck | 250 | | |
+
+An item is bought once and stays owned. There are no refunds. A player uses one frame or none, around any picture or the first letter.
+
+A new item is one entry in `ITEMS` in `app/game/items.py`, and one drawing in `app/web/static/pictures` or one style in `style.css`.
+
+### The two secrets
+
+They are not for sale. Finished runs unlock them, also runs from before the store.
+
+| Secret | Rule | Not yet | Unlocked |
+|---|---|---|---|
+| The boss (picture) | Get fired in 3 different ways: rank C on 3 different paths | A, B, B and B, A, B and again A, B, B | A, B, B and B, A, B and C, C, C |
+| Legend frame | Earn all nine medals | 8 medals | 9 medals |
+
+- As for Explorer, the same letters in two stories are two paths. Each live run with rank C counts as different.
+- A medal that is added later does not change the rule of Legend frame.
+- Until a user has unlocked a secret, the server sends that user only "???" and whether it is a picture or a frame. If another player uses it, the leaderboard shows it with the name "???".
+
+### Store API
+
+Each route needs a token and reaches only the store of that user.
+
+| Route | Send | Returns |
+|---|---|---|
+| `GET /api/store` | | The store: the balance, the picture and frame in use, the 16 items and the two secrets |
+| `POST /api/store/purchases` | `{"item": "bug"}` | 201 and the store |
+| `PUT /api/store/picture` | `{"picture": "bug"}`, or null for none | The store. The same as the profile route, except for the answer |
+| `PUT /api/store/frame` | `{"frame": "neon-frame"}`, or null for none | The store |
+
+Each item has its price, `missing` (how many points are missing, or 0), `owned` and `used`.
+
+A rejected request changes nothing:
+
+| Status | `detail` | Reason |
+|---|---|---|
+| 401 | `not logged in` | As for the other routes |
+| 404 | `no such item` | Also for the two secrets |
+| 409 | `you already own this item` | |
+| 409 | `not enough points` | |
+| 409 | `you cannot choose this picture` | It does not exist, was not bought or is a locked secret |
+| 409 | `you cannot use this frame` | The same for frames |
+| 422 | A list, as above | A field is missing, has another type, or there is an extra field, such as a price |
+| 503 | `could not save the purchase` | The database had a problem. The store shows whether the item was bought |
+
+Example: Dana finished one run with 90 points.
+
+| # | Request | Answer | Balance |
+|---|---|---|---|
+| 1 | Buy `shield` for 120 | 409 `not enough points`; `missing` is 30 | 90 |
+| 2 | Buy `radar` for 90 | 201 | 0 |
+| 3 | Buy `radar` again | 409 `you already own this item` | 0 |
+| 4 | Buy `night-coffee` for 20 | 409 `not enough points`; `missing` is 20 | 0 |
+| 5 | Use the picture `radar` | 200 | 0 |
+| 6 | Use the frame `gold-frame` | 409 `you cannot use this frame` | 0 |
+
+Two purchases of one user at the same moment are handled one after the other. With 90 points, Stolen key and Firewall for 60 each: one is bought, the other gets `not enough points`, and 30 points are left. The reasons are in [ADR 0011](adr/0011-points-and-purchases.md).
 
 ## Browser screens
 
@@ -334,7 +423,7 @@ The page opens on "Log in". It has two tabs, "Log in" and "Create account". Chan
 
 ### Menu and logging out
 
-The menu is above every screen of a logged-in player: "Play", "My runs", "Leaderboard", "Profile", a badge with the player's picture or the first letter of the username, the username and the log out button. The open page is marked. An opened saved run counts as "My runs". On a phone, only the icons and the badge are shown. The whole menu is disabled while a request is on its way.
+The menu is above every screen of a logged-in player: "Play", "My runs", "Leaderboard", "Profile", "Store", a badge with the player's picture in its frame, or the first letter of the username, the username and the log out button. The open page is marked. An opened saved run counts as "My runs". On a narrow screen the pages are icons without words, and on a phone the username is left out too. The whole menu is disabled while a request is on its way.
 
 "Play" and "Back to the game" do the same:
 
@@ -346,14 +435,14 @@ The menu is above every screen of a logged-in player: "Play", "My runs", "Leader
 
 A refresh or the browser's Back button still shows the debrief, as long as neither button was pressed. If the reply to the third choice was lost, "Play" shows the debrief first, so the player always sees the result.
 
-Logging out has no confirm step. It deletes the login, the picture and the run from the tab at once, shows "You are logged out.", and tells the server. A run in progress cannot be opened again, but finished runs stay in My runs. The address goes back to the game, so the next user starts at the story list, and the Back button shows nothing of the last user. If the server does not answer, the message becomes "You are logged out in this tab. The server could not be reached, so this login ends by itself within 24 hours."
+Logging out has no confirm step. It deletes the login, the picture, the frame and the run from the tab at once, shows "You are logged out.", and tells the server. A run in progress cannot be opened again, but finished runs stay in My runs. The address goes back to the game, so the next user starts at the story list, and the Back button shows nothing of the last user. If the server does not answer, the message becomes "You are logged out in this tab. The server could not be reached, so this login ends by itself within 24 hours."
 
 ### When a login ends
 
 The login belongs to one browser tab. A refresh keeps it, and a new empty tab needs a new login. It ends after 24 hours, or when the player logs out in a copy of the tab. The browser notices at the next request that needs a login, and shows "Your login has ended. Log in again to continue." After a choice, it adds "That choice was not counted."
 
-- **The same user logs in:** the same page comes back. No start or choice is repeated.
-- **Another user logs in:** the last user's run is deleted from the tab. The game shows the story list, My runs and the profile show the new user's own, and the leaderboard has "You" on the new user's place.
+- **The same user logs in:** the same page comes back. No start, choice or purchase is repeated.
+- **Another user logs in:** the last user's run is deleted from the tab. The game shows the story list, My runs, the profile and the store show the new user's own, and the leaderboard has "You" on the new user's place.
 
 Example: Dana is in turn 2 of `cicd-token-leak` after picking A, and the login has ended. Dana picks B and gets the login screen. After logging in, Dana is in turn 2 again with path A, and can choose again. If Omer logs in instead, Omer sees the story list and nothing of Dana's run.
 
@@ -373,6 +462,8 @@ The screen also shows "You chose A: Isolate runner 07 but keep it switched on fo
 ### Debrief
 
 The debrief shows the rank, the score, four results, the lesson of each choice, and the path. All four results are "higher is better", so exposure is shown as "Low exposure": 100 minus the meter. The + and − show the total change since the start of the run, not the last choice.
+
+Under the score stands what the run added to the balance, such as "+90 points", also when it is "+0 points". If the run unlocked a secret, "Secret unlocked" and its name stand after the medals.
 
 If the run was the first to earn a medal, "Medal earned" and its name stand under the score, also after a refresh and when the run is opened from My runs.
 
@@ -404,7 +495,7 @@ Example: Dana finishes `cicd-token-leak` with path A, A, C on 29 Dec 2026 at 12:
 
 ### Leaderboard page
 
-The leaderboard shows the best run of each player, at most 20 players. The first three places are large, with place 1 in the middle, and the others are rows. Each place has the rank, score, username, story and mode. The player's own place has the word "You". Beside each name stand the player's picture, or the first letter, and the displayed medal, if there is one.
+The leaderboard shows the best run of each player, at most 20 players. The first three places are large, with place 1 in the middle, and the others are rows. Each place has the rank, score, username, story and mode. The player's own place has the word "You". Beside each name stand the player's picture, or the first letter, in its frame, and the displayed medal, if there is one. A secret picture or frame of another player has the name "???" until you have unlocked it yourself.
 
 - As in My runs, a live run is "Live incident", and a removed story is shown by its ID.
 - Without any finished run, it says "No finished runs yet. Finish one and take first place."
@@ -414,10 +505,10 @@ Example: Noa has 90 and is 1st, and Dana has 58 and is 2nd. Dana finishes a run 
 
 ### Profile page
 
-The profile shows the picture, the username, the displayed medal, the number of finished runs, the best score and the number of earned medals. Below them are all medals, and then the pictures.
+The profile shows the picture in its frame, the username, the displayed medal, the number of finished runs, the best score and the number of earned medals. Below them are all medals, and then the pictures.
 
 - **Medals:** one press on an earned medal displays it on the leaderboard, and a second press displays none. Medals that are not earned are grey. Explorer shows its progress, such as "Finish 10 different paths: 4 of 10".
-- **Pictures:** one press chooses a picture, and a second press goes back to the first letter of the username. An uploaded picture is one more choice, until it is replaced or removed with "Remove my upload".
+- **Pictures:** one press chooses a picture, and a second press goes back to the first letter of the username. Bought and unlocked pictures stand after the eight ready-made ones. An uploaded picture is one more choice, until it is replaced or removed with "Remove my upload".
 - The chosen medal and picture have a green border and a check mark. The menu follows once the server has accepted the change.
 - **Uploading:** the browser takes a PNG, JPEG or WebP file of up to 10 MB, cuts out the centered square, scales it to 256 by 256 pixels and sends only that. A phone photo is turned upright, and its notes, such as the location, are not sent.
 - A picture that cannot be loaded is replaced by the first letter.
@@ -435,6 +526,36 @@ If a choice is no longer possible, for example because the upload was removed in
 
 Example: Dana's only run is path A, A, C with score 90. The profile shows "Dana", "No medal displayed", 1 run, best score 90 and 6 / 9 medals. Rapid response, Explorer with "Finish 10 different paths: 1 of 10" and "???" are grey. Dana presses Good call, and the page says "Displaying: Good call".
 
+### Store page
+
+The store shows the balance, 12 pictures, four frames around the player's own picture, and at the bottom the two secrets. A locked secret is a question mark with "???".
+
+| The item | Its button |
+|---|---|
+| Can be bought | The price |
+| Too expensive | The price, which cannot be pressed. Above it, for example "120 points missing" |
+| Owned | "Use" |
+| In use | "✓ In use" |
+
+- **Buying takes two presses.** The first one changes the button to "Buy for 40?" and sends nothing. The second one buys. A press anywhere else, or Escape, brings the price back. A double click, or holding Enter, counts as the first press only.
+- **"Use"** puts a picture or a frame in use. A press on a frame in use takes it off. A picture in use stays; "no picture" is on the profile page.
+- An unlocked secret is used like an owned item and costs nothing.
+- Opening the store never changes a run in progress.
+
+The page never sends a purchase again by itself. If something goes wrong, it loads the store as it is now, and says above it what happened:
+
+| Message | Meaning |
+|---|---|
+| "You already own Bug." | It was bought before, for example in another tab. It was paid for once |
+| "Not enough points for Radar: 20 points missing." | Points were spent in another tab. The page shows the balance of now |
+| "Radar was not bought. You can try again." | Points were missing a moment ago, but a new run has brought them since |
+| "This item is no longer for sale." | The server does not know the item any more |
+| "The server did not answer in time, but you own Bug." | The purchase was saved, and only the reply was lost |
+| "The server did not answer in time. You do not own Terminal yet. Check before you buy again." | The purchase was not saved, or not yet |
+| "Can't reach the server. Your purchase may not have been counted." | The store could not be loaded either. "Try again" loads it, and buys nothing |
+
+Example: Dana has 170 points, presses 40 on Bug and then "Buy for 40?". The balance is 130, and Bug shows "Use". Rubber duck for 250 says "120 points missing".
+
 ### Addresses
 
 | Address | Page |
@@ -444,6 +565,7 @@ Example: Dana's only run is path A, A, C with score 90. The profile shows "Dana"
 | `/#my-runs/<run ID>` | One saved run |
 | `/#leaderboard` | The leaderboard |
 | `/#profile` | The profile |
+| `/#store` | The store |
 
 Back and Forward move between these pages. If the address changes while a request is on its way, the new page appears after the reply, and a choice still counts once.
 
@@ -473,6 +595,8 @@ While the player is logged in, a refresh in the same browser tab brings back the
 | Leaderboard | `app/api/routes.py`, `app/api/saved.py`, `app/db/runs.py` | `tests/test_leaderboard.py`, `tests/test_db.py` | `openspec/specs/runs/spec.md` |
 | Medals | `app/game/medals.py`, `app/api/medals.py` | `tests/test_medals.py`, `tests/test_profile.py` | `openspec/specs/profile/spec.md` |
 | Profile and pictures | `app/api/profile.py`, `app/api/pictures.py`, `app/db/profiles.py` | `tests/test_profile.py`, `tests/test_db.py` | `openspec/specs/profile/spec.md` |
-| Browser screens | `app/web/routes.py`, `app/web/static` | `tests/test_web.py` (page, files and login rules only) | `openspec/specs/game/spec.md`, `openspec/specs/accounts/spec.md`, `openspec/specs/runs/spec.md`, `openspec/specs/profile/spec.md` |
+| Points, items and secrets | `app/game/points.py`, `app/game/items.py` | `tests/test_points.py`, `tests/test_items.py` | `openspec/specs/store/spec.md` |
+| Store API | `app/api/shop.py`, `app/api/pictures.py`, `app/db/purchases.py` | `tests/test_store.py`, `tests/test_db.py` | `openspec/specs/store/spec.md` |
+| Browser screens | `app/web/routes.py`, `app/web/static` | `tests/test_web.py` (page, files and login rules only) | `openspec/specs/game/spec.md`, `openspec/specs/accounts/spec.md`, `openspec/specs/runs/spec.md`, `openspec/specs/profile/spec.md`, `openspec/specs/store/spec.md` |
 
 The story loader uses the turn validator, and the API uses the stories, the run rules and the scoring. The validator, run rules and scoring are meant for both AI turns and offline stories.

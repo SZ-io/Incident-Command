@@ -21,6 +21,14 @@ API keys and database URLs are never committed. They are kept in environment var
 - **Logout without a server:** the tab deletes its token at once, but the token itself works until its 24 hours end. The page says so.
 - **Known limit: there is no limit on login attempts.** The slow hash and the limit of 4 slow guessing down, but do not stop it. This is decided again before deployment (#31).
 
+## Store
+
+- **Who can buy:** only a logged-in user, and only for themselves. No store route takes a username or a user ID.
+- **The price** comes from the list in the server's code. A request that names a price is refused.
+- **The balance** is worked out by the server from saved runs and purchases. Purchases of one user are handled one after the other, so two at the same moment cannot spend the same points ([ADR 0011](docs/adr/0011-points-and-purchases.md)).
+- **Pictures and frames** can be used only if the user bought or unlocked them. A locked secret gets the same answer as one that does not exist.
+- **What is public about the two secrets:** the API sends the name, rule and drawing of a secret only to a user who has unlocked it. If another player uses it, everybody sees the drawing or the frame, named "???". The drawing of the secret picture and the style of the secret frame are public files, like every file of the page, so a curious player can find how they look. Their names and rules are not in those files, but they are in this public repository.
+
 ## Uploaded pictures
 
 - **Public address:** an uploaded picture is served without a login, at a random address that cannot be guessed ([ADR 0010](docs/adr/0010-public-addresses-for-uploaded-pictures.md)). Anyone who has the address can open it until the picture is replaced or removed. The leaderboard gives the addresses of its players to every logged-in user.
