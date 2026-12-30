@@ -11,12 +11,18 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app import db
-from app.game import ChoiceRejected, Run
+from app.game import ChoiceRejected, Run, standings, unlocks
 from app.stories import Story
 
 from .accounts import NOT_LOGGED_IN, CurrentUser, DbSession
-from .medals import medals_of_run, user_standings
-from .saved import leaderboard_entry, save_finished, saved_summary, saved_view
+from .medals import finished_runs
+from .saved import (
+    leaderboard_entry,
+    outcome,
+    save_finished,
+    saved_summary,
+    saved_view,
+)
 from .schemas import (
     ChoiceRequest,
     LeaderboardEntry,
@@ -82,9 +88,10 @@ def leaderboard(
     user: CurrentUser, stories: Stories, session: DbSession
 ) -> list[LeaderboardEntry]:
     """The best run of each player, best first, at most 20 players."""
-    standings = user_standings(session, user.id)
+    own = finished_runs(db.list_runs(session, user.id))
+    earned, unlocked = standings(own), unlocks(own)
     return [
-        leaderboard_entry(row, stories.get(row.story_id), user.id, standings)
+        leaderboard_entry(row, stories.get(row.story_id), user.id, earned, unlocked)
         for row in db.leaderboard(session)
     ]
 
@@ -98,12 +105,11 @@ def read_run(
     except RunNotFound:
         run = None
     if run and run.finished:
-        medals = medals_of_run(user_standings(session, user.id), run_id)
-        return run_view(run, stories[run.story_id], medals)
+        return run_view(run, stories[run.story_id], outcome(session, user.id, run_id))
     # The record comes before a run at Turn 3: the save can work and still look failed.
     if record := db.find_run(session, run_id, user.id):
-        medals = medals_of_run(user_standings(session, user.id), run_id)
-        return saved_view(record, stories.get(record.story_id), medals)
+        story = stories.get(record.story_id)
+        return saved_view(record, story, outcome(session, user.id, run_id))
     if run is None:
         raise HTTPException(404, "run not found")
     return run_view(run, stories[run.story_id])
@@ -140,7 +146,7 @@ def make_choice(
         raise HTTPException(503, "could not save the run") from None
     if run.path[-1] != body.option:  # an earlier save had another option
         raise HTTPException(409, "the run is finished")
-    medals = []
+    brought = None
     if run.finished:  # it is saved, so it counts, and its lock is free
-        medals = medals_of_run(user_standings(session, user.id), run_id)
-    return run_view(run, stories[run.story_id], medals)
+        brought = outcome(session, user.id, run_id)
+    return run_view(run, stories[run.story_id], brought)

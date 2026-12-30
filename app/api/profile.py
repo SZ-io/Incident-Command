@@ -10,10 +10,25 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Response
 
 from app import db
+from app.game import standings, unlocks
 
 from .accounts import NOT_LOGGED_IN, CurrentUser, DbSession
-from .medals import is_earned, medal_name, medal_views, standings_of, user_standings
-from .pictures import image_type, picture_choices, picture_view, upload_body
+from .medals import (
+    finished_runs,
+    is_earned,
+    medal_name,
+    medal_views,
+    user_standings,
+)
+from .pictures import (
+    EVERY_SECRET,
+    choose_picture,
+    frame_view,
+    image_type,
+    picture_choices,
+    picture_view,
+    upload_body,
+)
 from .schemas import MedalChoice, PictureChoice, ProfileView
 
 router = APIRouter(prefix="/api", tags=["profile"])
@@ -36,16 +51,20 @@ SERVED_AS = {
 
 def profile_view(session: db.Session, user: db.User) -> ProfileView:
     runs = db.list_runs(session, user.id)
-    standings = standings_of(runs)
+    finished = finished_runs(runs)
+    earned = standings(finished)
+    owned = {bought.item for bought in db.list_purchases(session, user.id)}
     upload_key = db.upload_key(session, user.id)
     return ProfileView(
         username=user.username,
         runs=len(runs),
         best_score=max((run.score for run in runs), default=None),
-        medal=medal_name(user.medal, standings),
-        picture=picture_view(user.picture, upload_key),
-        medals=medal_views(standings),
-        pictures=picture_choices(upload_key),
+        medal=medal_name(user.medal, earned),
+        # What is in use was unlocked when it was chosen.
+        picture=picture_view(user.picture, upload_key, EVERY_SECRET),
+        frame=frame_view(user.frame, EVERY_SECRET),
+        medals=medal_views(earned),
+        pictures=picture_choices(upload_key, owned, unlocks(finished)),
     )
 
 
@@ -67,13 +86,10 @@ def choose_medal(
 
 
 @router.put("/profile/picture", responses=NOT_LOGGED_IN | NO_CHOICE)
-def choose_picture(
+def change_picture(
     body: PictureChoice, user: CurrentUser, session: DbSession
 ) -> ProfileView:
-    chosen, upload_key = body.picture, db.upload_key(session, user.id)
-    if chosen is not None and picture_view(chosen, upload_key) is None:
-        raise HTTPException(409, "you cannot choose this picture")
-    db.set_picture(session, user.id, chosen)
+    choose_picture(session, user.id, body.picture)
     return profile_view(session, user)
 
 

@@ -23,7 +23,7 @@ Incident response means making quick decisions with no perfect answer: stopping 
 
 - Registration, login, saved runs, "My runs" and a leaderboard with the best run of each player, top 20, for logged-in users
 - Medals that code awards from saved runs, a profile page with a picture, and one medal shown next to the username on the leaderboard
-- A store with fictional emblems and medals, bought with points from finished runs; no real money
+- A store with pictures and frames, bought with points from finished runs, and two secrets that runs unlock; no real money
 - Live AI runs with next-turn prefetch, one automatic retry, a retry button (at most 3 presses per turn, and 3 for the debrief) and an AI debrief
 - Offline mode, always available, with 2-3 stored stories, written with Claude Code at build time and checked by the validator
 - Four meters, score and rank, computed by code
@@ -43,11 +43,11 @@ Incident response means making quick decisions with no perfect answer: stopping 
 
 ## Course requirements
 
-None of these is complete yet. Registration, login, private runs, saved runs, "My runs", the leaderboard, medals and the profile work in the API and the browser, and an offline run can be played there. "Where it is met" names the spec and the package.
+None of these is complete yet. Registration, login, private runs, saved runs, "My runs", the leaderboard, medals, the profile and the store work in the API and the browser, and an offline run can be played there. "Where it is met" names the spec and the package.
 
 | Requirement | Where it is met | Proven by |
 |---|---|---|
-| Database | Postgres stores users and finished runs: `accounts` and `runs` specs, `app/db` | Checks 2, 5 |
+| Database | Postgres stores users, finished runs and purchases: `accounts`, `runs` and `store` specs, `app/db` | Checks 2, 5 |
 | API | FastAPI routes for accounts, runs and the leaderboard: all specs, `app/api` | Checks 1, 3, 4, 11 |
 | Login | Hashed passwords and expiring tokens: `accounts` spec, `app/auth` | Checks 1, 2, 3, 4 |
 | Runs per user | Each run belongs to one user, and "My runs" is private: `runs` spec, `app/db`, `app/api` | Checks 5, 6 |

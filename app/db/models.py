@@ -1,4 +1,4 @@
-"""Tables for the accounts, runs and profile specs."""
+"""Tables for the accounts, runs, profile and store specs."""
 
 from datetime import UTC, datetime
 from uuid import UUID
@@ -55,9 +55,10 @@ class User(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     username: Mapped[str] = mapped_column(String(20))  # as typed at registration
     password_hash: Mapped[str] = mapped_column(String(255))
-    # IDs from the lists in code: a new medal or picture needs no migration.
+    # IDs from the lists in code: a new medal, picture or frame needs no migration.
     medal: Mapped[str | None] = mapped_column(String(32))  # the displayed one
     picture: Mapped[str | None] = mapped_column(String(32))  # "upload": see Upload
+    frame: Mapped[str | None] = mapped_column(String(32))
 
     runs: Mapped[list["Run"]] = relationship(back_populates="user")
 
@@ -97,6 +98,23 @@ class Upload(Base):
     key: Mapped[str] = mapped_column(String(22), unique=True, index=True)  # its address
     content_type: Mapped[str] = mapped_column(String(10))
     data: Mapped[bytes] = mapped_column(LargeBinary)
+
+
+class Purchase(Base):
+    """An item that a user bought in the store. The balance is worked out from these and
+    from the runs, and never stored.
+    """
+
+    __tablename__ = "purchases"
+    __table_args__ = (CheckConstraint("price > 0", name="price"),)
+
+    # Together the primary key, so an item is bought once.
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    item: Mapped[str] = mapped_column(String(32), primary_key=True)
+    price: Mapped[int]  # what was paid: a later price changes no old balance
+    bought_at: Mapped[datetime] = mapped_column(UtcDateTime)
 
 
 class Run(Base):

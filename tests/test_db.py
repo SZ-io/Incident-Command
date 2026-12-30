@@ -13,7 +13,16 @@ from sqlalchemy.orm import Session
 from sqlalchemy.schema import CreateIndex
 
 from app import db
-from app.db import Base, Run, Upload, User, database_url, get_session, make_engine
+from app.db import (
+    Base,
+    Purchase,
+    Run,
+    Upload,
+    User,
+    database_url,
+    get_session,
+    make_engine,
+)
 
 
 @pytest.fixture
@@ -94,6 +103,7 @@ def test_migrations_upgrade_and_downgrade(engine):
     command.upgrade(ALEMBIC, "head")
     assert set(inspect(engine).get_table_names()) == {
         "alembic_version",
+        "purchases",
         "runs",
         "tokens",
         "uploads",
@@ -277,6 +287,40 @@ def test_going_back_to_0003_keeps_users_tokens_and_the_username_index(engine):
         assert connection.execute(index).scalar_one() == before
 
 
+def test_going_back_to_0004_keeps_everything_but_the_store(engine):
+    index = text("SELECT sql FROM sqlite_master WHERE name = 'uq_users_username_lower'")
+    command.upgrade(ALEMBIC, "0004")
+    with engine.connect() as connection:
+        before = connection.execute(index).scalar_one()
+    command.upgrade(ALEMBIC, "head")
+    with Session(engine) as session:
+        user_id = add_user(session).id
+        now = datetime.now(UTC)
+        db.add_token(session, user_id, "token-hash", now + timedelta(hours=1), now)
+        db.save_run(session, make_run(user_id=user_id))
+        db.set_picture(session, user_id, "robot")
+        db.set_frame(session, user_id, "neon-frame")
+        db.add_purchase(session, user_id, "neon-frame", 50, now)
+
+    command.downgrade(ALEMBIC, "0004")
+    with engine.connect() as connection:
+        users = connection.execute(text("SELECT * FROM users")).all()
+        tokens = connection.execute(text("SELECT token_hash FROM tokens")).all()
+        runs = connection.execute(text("SELECT path, score FROM runs")).all()
+        assert users == [(user_id, "Dana", "hash", None, "robot")]
+        assert (tokens, runs) == ([("token-hash",)], [("ACB", 75)])
+        assert connection.execute(index).scalar_one() == before
+    assert "purchases" not in inspect(engine).get_table_names()
+    with Session(engine) as session, pytest.raises(IntegrityError):
+        session.execute(
+            text("INSERT INTO users (username, password_hash) VALUES ('dana', 'x')")
+        )
+
+    command.upgrade(ALEMBIC, "head")
+    with engine.connect() as connection:
+        assert connection.execute(index).scalar_one() == before
+
+
 # Finished runs
 
 
@@ -359,8 +403,8 @@ def test_leaderboard_has_the_best_run_of_each_player(session):
     finish(session, dana, 75, 2, rank="A")
     finish(session, omer, 83, 3, rank="A")
     assert [tuple(row) for row in db.leaderboard(session)] == [
-        (dana, "Dana", 90, "S", "live", None, None, None, None),
-        (omer, "Omer", 83, "A", "offline", "cicd-token-leak", None, None, None),
+        (dana, "Dana", 90, "S", "live", None, None, None, None, None),
+        (omer, "Omer", 83, "A", "offline", "cicd-token-leak", None, None, None, None),
     ]
 
 
@@ -548,3 +592,70 @@ def test_leaderboard_has_the_choices_and_never_loads_a_picture(engine, session):
     assert not any("uploads.data" in statement for statement in statements)
     db.find_upload(session, "key")
     assert "uploads.data" in statements[-1]  # the check above can fail
+
+
+# The store
+
+
+def bought(session, user_id: int) -> list[tuple[str, int]]:
+    return sorted(tuple(row) for row in db.list_purchases(session, user_id))
+
+
+def test_purchases_and_the_frame_belong_to_one_user(session):
+    dana, omer = add_user(session, "Dana").id, add_user(session, "Omer").id
+    db.add_purchase(session, dana, "bug", 40, NOON)
+    db.add_purchase(session, dana, "radar", 90, NOON)
+    db.add_purchase(session, omer, "bug", 35, NOON)
+    db.set_frame(session, dana, "gold-frame")
+    assert bought(session, dana) == [("bug", 40), ("radar", 90)]
+    assert bought(session, omer) == [("bug", 35)]
+    frames = select(User.frame).order_by(User.id)
+    assert session.scalars(frames).all() == ["gold-frame", None]
+    db.set_frame(session, dana, None)
+    assert session.scalars(frames).all() == [None, None]
+
+
+def test_the_time_of_a_purchase_is_saved_as_utc(session):
+    user_id = add_user(session).id
+    time = datetime(2026, 1, 2, 14, 0, tzinfo=timezone(timedelta(hours=2)))
+    db.add_purchase(session, user_id, "bug", 40, time)
+    session.expunge_all()
+    saved = session.scalars(select(Purchase.bought_at)).one()
+    assert (saved, saved.tzinfo) == (NOON, UTC)
+
+
+@pytest.mark.parametrize(("item", "price"), [("radar", 0), ("radar", -1), ("bug", 40)])
+def test_a_purchase_that_fails_leaves_nothing(session, caplog, item, price):
+    user_id = add_user(session).id
+    db.add_purchase(session, user_id, "bug", 40, NOON)
+    with pytest.raises(db.PurchaseFailed) as failed:
+        db.add_purchase(session, user_id, item, price, NOON)
+    assert caplog.messages == ["a purchase was not saved: IntegrityError"]
+    assert failed.value.__cause__ is None and str(failed.value) == ""
+    assert bought(session, user_id) == [("bug", 40)]
+    db.add_purchase(session, user_id, "siren", 80, NOON)  # the session still works
+    assert bought(session, user_id) == [("bug", 40), ("siren", 80)]
+
+
+def test_deleting_a_user_deletes_the_purchases(session):
+    user, omer = add_user(session), add_user(session, "Omer").id
+    db.add_purchase(session, user.id, "bug", 40, NOON)
+    db.add_purchase(session, omer, "bug", 40, NOON)
+    session.delete(user)
+    session.commit()
+    assert session.scalars(select(Purchase.user_id)).all() == [omer]
+
+
+def test_the_lock_changes_nothing(session):
+    user_id = add_user(session).id
+    db.set_frame(session, user_id, "neon-frame")
+    db.lock_user(session, user_id)
+    session.commit()
+    assert session.scalars(select(User.frame)).one() == "neon-frame"
+
+
+def test_leaderboard_has_the_frame(session):
+    user_id = add_user(session).id
+    finish(session, user_id, 90)
+    db.set_frame(session, user_id, "neon-frame")
+    assert [row.frame for row in db.leaderboard(session)] == ["neon-frame"]

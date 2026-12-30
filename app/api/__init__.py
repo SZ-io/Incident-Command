@@ -3,6 +3,7 @@ from .accounts import router as accounts_router
 from .errors import invalid_request
 from .profile import router as profile_router
 from .routes import router
+from .shop import router as store_router
 from .store import RunNotFound, RunStore
 
 __all__ = [
@@ -13,4 +14,5 @@ __all__ = [
     "invalid_request",
     "profile_router",
     "router",
+    "store_router",
 ]

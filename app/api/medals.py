@@ -25,16 +25,20 @@ HIDDEN_RULE = "A secret. Find it yourself."
 
 def finished_run(record: db.Run) -> FinishedRun:
     meters = Meters(record.uptime, record.exposure, record.evidence, record.speed)
-    return FinishedRun(record.id, record.story_id, record.path, meters, record.rank)
+    return FinishedRun(
+        record.id, record.story_id, record.path, meters, record.rank, record.score
+    )
 
 
-def standings_of(records: Sequence[db.Run]) -> Standings:
-    """`records` are all runs of one user, newest first, as db.list_runs gives them."""
-    return standings(finished_run(record) for record in reversed(records))
+def finished_runs(records: Sequence[db.Run]) -> list[FinishedRun]:
+    """Oldest first, as the rules need them. `records` are all runs of one user, newest
+    first, as db.list_runs gives them.
+    """
+    return [finished_run(record) for record in reversed(records)]
 
 
 def user_standings(session: db.Session, user_id: int) -> Standings:
-    return standings_of(db.list_runs(session, user_id))
+    return standings(finished_runs(db.list_runs(session, user_id)))
 
 
 def is_earned(medal_id: str, standings: Standings) -> bool:

@@ -216,10 +216,10 @@ The browser SHALL keep the login for the current tab only. A refresh SHALL NOT e
 - **THEN** the login screen is shown, not "Can't reach the server."
 
 ### Requirement: Menu
-Every screen of a logged-in player SHALL show a menu with, in this order, "Play", "My runs", "Leaderboard", "Profile", a badge with the user's picture or the first letter of the username, the username and a "Log out" button. The login screen SHALL show no menu. The menu SHALL mark the page that is open, for the eye and for screen readers. An opened saved run SHALL count as "My runs". While a request is on its way, every button of the menu SHALL be disabled.
+Every screen of a logged-in player SHALL show a menu with, in this order, "Play", "My runs", "Leaderboard", "Profile", "Store", a badge with the user's picture or the first letter of the username, the username and a "Log out" button. The login screen SHALL show no menu. The menu SHALL mark the page that is open, for the eye and for screen readers. An opened saved run SHALL count as "My runs". While a request is on its way, every button of the menu SHALL be disabled.
 
 #### Scenario: Every screen
-- **WHEN** Dana is on the story list, the loading screen, a turn, the debrief, the lost run screen, "My runs", an opened saved run, the leaderboard, the profile or "Can't reach the server."
+- **WHEN** Dana is on the story list, the loading screen, a turn, the debrief, the lost run screen, "My runs", an opened saved run, the leaderboard, the profile, the store or "Can't reach the server."
 - **THEN** the menu is shown above it, with "Dana"
 
 #### Scenario: Play during a run
@@ -250,6 +250,10 @@ Every screen of a logged-in player SHALL show a menu with, in this order, "Play"
 - **WHEN** Dana chooses Robot on the profile page and then opens the leaderboard
 - **THEN** the badge shows Robot on both pages, with the name "Picture: Robot" for screen readers
 - **AND** it shows "D" again after Dana chooses no picture
+
+#### Scenario: Frame in the badge
+- **WHEN** Dana uses Gold frame in the store, opens "My runs" and refreshes the page
+- **THEN** the badge has Gold frame around Dana's picture on both pages and after the refresh
 
 ### Requirement: Ended login in the browser
 When the server says that the player is not logged in, the browser SHALL delete the login of this tab and show the login screen with "Your login has ended. Log in again to continue." After the next login it SHALL show the page of the current address, and SHALL NOT repeat the start or the choice that was rejected.
@@ -283,8 +287,13 @@ When the server says that the player is not logged in, the browser SHALL delete 
 - **THEN** the login screen is shown with the message
 - **AND** after the next login the profile of the user who logged in is shown, and the rejected choice is not repeated
 
+#### Scenario: On the store
+- **WHEN** Dana's token has expired, and Dana opens or refreshes the store, buys an item or uses one
+- **THEN** the login screen is shown with the message
+- **AND** after the next login the store of the user who logged in is shown, nothing was bought, and the rejected request is not repeated
+
 ### Requirement: Logging out in the browser
-Pressing "Log out" SHALL at once delete the login, the picture and the saved run from the tab and show the login screen at the address of the game, without a confirm step and without waiting for the server. While another request is on its way, "Log out" SHALL be disabled.
+Pressing "Log out" SHALL at once delete the login, the picture, the frame and the saved run from the tab and show the login screen at the address of the game, without a confirm step and without waiting for the server. While another request is on its way, "Log out" SHALL be disabled.
 
 #### Scenario: Dana logs out and Omer logs in
 - **WHEN** Dana chooses A in Turn 1 of `cicd-token-leak`, logs out, and Omer logs in on the same tab
@@ -321,13 +330,18 @@ Pressing "Log out" SHALL at once delete the login, the picture and the saved run
 - **THEN** Omer sees the story list with "O" in the badge
 - **AND** nothing of Dana's medals or picture is on the page, in the tab's saved data or in the browser's cache, also after pressing the browser's Back button
 
+#### Scenario: Logging out on the store
+- **WHEN** Dana, who uses Gold frame, logs out on the store, and Omer, who has no frame, logs in on the same tab
+- **THEN** Omer sees the story list with "O" in the badge and no frame
+- **AND** nothing of Dana's balance, items or frame is on the page, in the tab's saved data or in the browser's cache, also after pressing the browser's Back button
+
 ### Requirement: Menu on a phone
 On a phone, the menu SHALL show icons without words and leave out the username, but screen readers SHALL still get the name of every button and the username. Every button SHALL be at least 44 by 44 pixels.
 
 #### Scenario: Icons only
 - **WHEN** Dana opens the leaderboard on a screen 360 pixels wide
 - **THEN** the menu shows an icon for each page, the badge with Dana's picture or "D" and an icon for logging out, and no words
-- **AND** a screen reader reads "Play", "My runs", "Leaderboard", "Profile", the name of the picture if there is one, "Dana" and "Log out"
+- **AND** a screen reader reads "Play", "My runs", "Leaderboard", "Profile", "Store", the names of the picture and the frame if there are any, "Dana" and "Log out"
 
 ### Requirement: Login tabs and scene
 Two tabs, "Log in" and "Create account", SHALL switch the mode and show which one is open, also to screen readers. A scene with the name of the game SHALL stand beside the form, and above it on a phone.

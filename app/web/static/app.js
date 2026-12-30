@@ -19,6 +19,7 @@ const PASSWORD_MAX = 64;
 const RUNS = "#my-runs";
 const LEADERBOARD = "#leaderboard";
 const PROFILE = "#profile";
+const STORE = "#store";
 const ONE_RUN = /^#my-runs\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i;
 
 const LOGIN_ENDED = "Your login has ended. Log in again to continue.";
@@ -45,7 +46,12 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // Showing a screen
 
 function show(screen, { spoken = "", isError = false } = {}) {
-  screens.show(game, screen, isError || !firstScreen, api.username(), api.picture());
+  const user = {
+    username: api.username(),
+    picture: api.picture(),
+    frame: api.frame(),
+  };
+  screens.show(game, screen, isError || !firstScreen, user);
   status.textContent = spoken;
   firstScreen = false;
   shownAt = performance.now();
@@ -184,7 +190,7 @@ async function choose(button) {
 
 const loadCurrent = () => (run ? loadRun() : loadPicker());
 
-// My runs, an opened run, the leaderboard and the profile. They never touch the run in
+// My runs, an opened run, the leaderboard, the profile and the store. They never touch the run in
 // progress or its saved copy.
 
 /** For a page that is not the game: a failed choice has nothing to do with it. */
@@ -250,6 +256,80 @@ async function uploadPicture(file) {
   return changeProfile(() => api.upload(blob), "upload", spokenPicture);
 }
 
+// The store. The page always shows the store as the server sent it.
+
+const openStore = () =>
+  openList("store", api.store, (store) => screens.store(store, api.username()));
+
+/** The first press on a price. It sends nothing. */
+function askToBuy(button) {
+  screens.ask(button);
+  const { name, price } = button.dataset;
+  status.textContent = `Buy ${name} for ${screens.count(price)}? Press again to buy.`;
+  shownAt = performance.now(); // so a double click is the first press only
+}
+
+/** A press elsewhere, or Escape, brings the price back. */
+function stopAsking(pressed) {
+  const asking = game.querySelector("[data-act=buy]");
+  if (busy || !asking || asking.contains(pressed)) return;
+  screens.showPrice(asking);
+  status.textContent = "";
+}
+
+/** What to say about a purchase that did not work, from the store as it is now. */
+function refused({ items }, id, code) {
+  const item = items.find((item) => item.id === id);
+  if (!item) return "This item is no longer for sale.";
+  const { name, owned, missing } = item;
+  if (code !== 409) {
+    const late = "The server did not answer in time";
+    return owned
+      ? `${late}, but you own ${name}.`
+      : `${late}. You do not own ${name} yet. Check before you buy again.`;
+  }
+  if (owned) return `You already own ${name}.`;
+  if (missing) return `Not enough points for ${name}: ${screens.count(missing)} missing.`;
+  return `${name} was not bought. You can try again.`;
+}
+
+/** One purchase. It is never sent again: after any problem the page shows what is true. */
+async function buyItem({ dataset: { id, name } }) {
+  let failed;
+  try {
+    const store = await api.buy(id);
+    const spoken = `You bought ${name}. ${screens.count(store.balance)} left.`;
+    return show(screens.store(store, api.username(), { keep: id }), { spoken });
+  } catch (error) {
+    failed = error;
+  }
+  if (failed.status === 401) return loginEnded();
+  try {
+    const store = await api.store();
+    const message = refused(store, id, failed.status);
+    show(screens.store(store, api.username(), { message }), { isError: true });
+  } catch (error) {
+    if (error.status === 401) return loginEnded();
+    const doubt = "Your purchase may not have been counted.";
+    show(screens.offline("store", doubt), { isError: true });
+  }
+}
+
+/** Use a picture or a frame. A second press on a frame takes it off. */
+async function wear(button) {
+  const { id, kind } = button.dataset;
+  try {
+    const isFrame = kind === "frame";
+    const store = await (isFrame ? api.wearFrame(chosenId(button)) : api.wearPicture(id));
+    const { name } = store[kind] ?? {};
+    const spoken = isFrame ? `Frame: ${name ?? "none"}.` : `Picture: ${name}.`;
+    show(screens.store(store, api.username(), { keep: id }), { spoken });
+  } catch (error) {
+    if (error.status === 409) await openStore(); // it changed in the meantime
+    else showPageError(error, "store");
+  }
+}
+
 // The address decides which page is shown. Buttons only change the address.
 
 function loadPage() {
@@ -260,6 +340,7 @@ function loadPage() {
     return openList("leaderboard", api.leaderboard, screens.leaderboard);
   }
   if (location.hash === PROFILE) return openProfile();
+  if (location.hash === STORE) return openStore();
   return loadCurrent();
 }
 
@@ -384,6 +465,9 @@ const actions = {
   runs: () => go(RUNS),
   leaderboard: () => go(LEADERBOARD),
   profile: () => go(PROFILE),
+  store: () => go(STORE),
+  buy: buyItem,
+  wear,
   medal: (button) =>
     changeProfile(
       () => api.setMedal(chosenId(button)),
@@ -438,6 +522,7 @@ async function whileBusy(action) {
 
 function act(button) {
   if (busy || performance.now() - shownAt < PAUSE_MS) return;
+  if (button.dataset.act === "ask") return askToBuy(button);
   disableButtons();
   whileBusy(() => actions[button.dataset.act](button));
 }
@@ -447,6 +532,9 @@ function letterOf(event) {
   if (/^[a-z]$/i.test(event.key)) return event.key.toUpperCase();
   return event.code?.match(/^Key([A-Z])$/)?.[1];
 }
+
+// Before the listener below, so a press on another price moves the question there.
+addEventListener("click", (event) => stopAsking(event.target), true);
 
 game.addEventListener("click", (event) => {
   const button = event.target.closest("button[data-act]"); // not the form's submit button
@@ -480,6 +568,9 @@ addEventListener("hashchange", () => {
 });
 
 addEventListener("keydown", (event) => {
+  if (event.key === "Escape") return stopAsking();
+  // Holding Enter on a price is one press, not two.
+  if (event.repeat && event.target.closest?.("[data-act=buy]")) event.preventDefault();
   if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.target instanceof HTMLInputElement) return; // typing in a form
   const letter = letterOf(event);

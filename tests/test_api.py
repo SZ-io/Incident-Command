@@ -364,6 +364,8 @@ def test_check_8_same_path_same_result(client):
     assert first["id"] != second["id"]
     # Only the first of them can earn a medal.
     assert first["result"].pop("medals") and not second["result"].pop("medals")
+    points = [run["result"].pop("points") for run in (first, second)]
+    assert points == [90, 0]
     assert first | {"id": None} == second | {"id": None}
 
 

@@ -1,4 +1,4 @@
-"""Queries for the displayed medal, the picture and uploads. Those that write commit."""
+"""Queries for the displayed medal, the picture, the frame and uploads. Those that write commit."""
 
 from sqlalchemy import Row, delete, select, update
 from sqlalchemy.orm import Session
@@ -15,6 +15,11 @@ def set_medal(session: Session, user_id: int, medal: str | None) -> None:
 
 def set_picture(session: Session, user_id: int, picture: str | None) -> None:
     session.execute(update(User).where(User.id == user_id).values(picture=picture))
+    session.commit()
+
+
+def set_frame(session: Session, user_id: int, frame: str | None) -> None:
+    session.execute(update(User).where(User.id == user_id).values(frame=frame))
     session.commit()
 
 

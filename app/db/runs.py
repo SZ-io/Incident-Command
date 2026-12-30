@@ -79,6 +79,7 @@ def leaderboard(session: Session) -> Sequence[Row]:
             Run.story_id,
             User.medal,
             User.picture,
+            User.frame,
             Upload.key.label("upload_key"),
         )
         .join(best, best.c.id == Run.id)

@@ -8,7 +8,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app import auth, db
 from app.db import Session, User, get_session
 
-from .pictures import picture_view
+from .pictures import EVERY_SECRET, frame_view, picture_view
 from .schemas import LoginRequest, LoginView, RegisteredView, RegisterRequest
 
 router = APIRouter(prefix="/api", tags=["accounts"])
@@ -56,7 +56,11 @@ def login(body: LoginRequest, session: DbSession) -> LoginView:
     return LoginView(
         token=result.token,
         username=user.username,
-        picture=picture_view(user.picture, db.upload_key(session, user.id)),
+        # What is in use was unlocked when it was chosen.
+        picture=picture_view(
+            user.picture, db.upload_key(session, user.id), EVERY_SECRET
+        ),
+        frame=frame_view(user.frame, EVERY_SECRET),
         expires_at=result.expires_at,
     )
 

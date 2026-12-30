@@ -398,6 +398,8 @@ def test_saved_live_run(client, dana, database):
         "result": {
             "score": 75,
             "rank": "A",
+            "points": 75,
+            "secrets": [],
             "medals": [
                 {
                     "id": "first",

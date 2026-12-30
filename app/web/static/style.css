@@ -1,5 +1,5 @@
 /* The look of docs/mockup/screens.html. The menu, the login screen and the leaderboard
-   follow docs/mockup/leaderboard-menu-login.html. */
+   follow docs/mockup/leaderboard-menu-login.html, and the store docs/mockup/store.html. */
 
 /* IBM Plex, Latin files, from the releases @ibm/plex-mono@2.5.0 and @ibm/plex-sans@1.3.6
    on github.com/IBM/plex. License: fonts/LICENSE.txt. */
@@ -158,7 +158,7 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .board li.me{border-color:var(--green);background:#13211d}
 
 /* Profile, medals and pictures */
-.avatar img,.pic img{display:block;width:100%;height:100%;object-fit:cover}.avatar{overflow:hidden}
+.avatar img,.pic img{display:block;width:100%;height:100%;object-fit:cover}
 .me1{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:22px;align-items:center;background:linear-gradient(100deg,#17402a,#0d1712 60%);border:1px solid #1f3a28;border-radius:12px;padding:22px}
 .me1 .avatar{width:112px;height:112px;border-radius:22px;font-size:60px}.me1 h2{font:700 30px/1.15 var(--mono);overflow-wrap:anywhere}
 .shown{display:flex;align-items:center;gap:8px;margin-top:8px;color:var(--dim)}.shown img{width:30px;height:30px}
@@ -178,7 +178,7 @@ button.medal{cursor:pointer}button.medal:hover:enabled{border-color:var(--green)
 .upload{position:relative;cursor:pointer;display:inline-flex;align-items:center}.upload:focus-within{outline:2px solid var(--blue);outline-offset:3px}.upload:has(:disabled){opacity:.45;cursor:default}
 .board .avatar{flex:none}.pin{flex:none;width:26px;height:26px}
 .podium .avatar{width:48px;height:48px;border-radius:12px;font-size:24px}
-.won{display:flex;flex-wrap:wrap;gap:10px 18px;margin-bottom:20px}.won li{display:flex;align-items:center;gap:10px;border:1px solid var(--green);border-radius:8px;background:#13211d;padding:8px 14px}.won img{width:40px;height:40px}.won b{display:block;line-height:1.25}.won span{color:var(--dim);font-size:14px}
+.won{display:flex;flex-wrap:wrap;gap:10px 18px;margin-bottom:20px}.won li{display:flex;align-items:center;gap:10px;border:1px solid var(--green);border-radius:8px;background:#13211d;padding:8px 14px}.won img{width:40px;height:40px}.won b{display:block;line-height:1.25}.won small{display:block;color:var(--dim);font-size:14px}.won .framed{margin:4px}
 
 @media(max-width:700px){
 .runs li{grid-template:"rank points badge" "title title title" "when when when" "open open open"/52px minmax(0,1fr) auto;gap:10px 14px}
@@ -189,7 +189,7 @@ button.medal{cursor:pointer}button.medal:hover:enabled{border-color:var(--green)
 .logs,.load .term{font-size:14px}.sit{padding-inline:14px}
 .fin li{grid-template-columns:7.6em minmax(0,1fr) 2.2em 2.4em;gap:10px;font-size:14px}
 .less li{grid-template-columns:minmax(0,1fr);gap:6px}.load h2{font-size:20px}.load .term{font-size:13px;padding-inline:10px}.load li{gap:6px}.head{gap:14px}.rank{width:72px;height:72px;font-size:44px}.head h2{font-size:17px}}
-@media(max-width:920px){.tab .text{display:none}.tab{padding-inline:12px}.modes .tab{padding-inline:4px}}
+@media(max-width:1000px){.tab .text{display:none}.tab{padding-inline:12px}.modes .tab{padding-inline:4px}}
 @media(max-width:700px){
 .menu{padding:8px 6px;gap:4px}.logo{display:none}.pages{margin-left:0;gap:0}.pages .tab{width:44px;padding:0}
 .user{gap:4px}.name{position:absolute;width:1px;height:1px;clip-path:inset(50%)}.out{width:44px;height:44px}
@@ -202,3 +202,31 @@ button.medal{cursor:pointer}button.medal:hover:enabled{border-color:var(--green)
 .meds{grid-template-columns:minmax(0,1fr)}.medal{min-height:78px}.podium .avatar{width:40px;height:40px}}
 @media(hover:none){.keys span{display:none}}
 @media(prefers-reduced-motion:reduce){.track i{transition:none}}
+/* The store, and frames around a picture. A frame is a shadow outside the picture. Its
+   margin keeps text away: a frame reaches 16px, and the secret one 11px, or 32px where
+   it is large. */
+.avatar{overflow:visible;background:none}.avatar img,.letter{width:100%;height:100%;border-radius:inherit}
+.letter{display:grid;place-items:center;background:var(--green)}
+.neon-frame{box-shadow:0 0 0 3px var(--green),0 0 16px #39ff88aa}
+.gold-frame{box-shadow:0 0 0 4px var(--amber),0 0 0 6px #7a5410}
+.red-alert-frame{box-shadow:0 0 0 3px var(--red),0 0 0 6px var(--win),0 0 0 8px var(--red)}
+.glitch-frame{box-shadow:-3px -2px 0 2px #4ff0d8,3px 2px 0 2px #ff4fa3}
+.secret-frame{box-shadow:0 0 0 2px #ffe9a8,0 0 8px 3px #ffb020}
+.menu .framed{margin:0 12px 0 6px}.board .framed{margin:14px}.podium .framed{margin-block:12px 8px}.goods .framed,.me1 .framed{margin:8px}
+.goods .secret-frame{margin:16px auto 24px}.me1 .secret-frame{margin:20px 20px 24px}
+.goods .secret-frame,.me1 .secret-frame{box-shadow:0 0 0 2px #ffe9a8,0 0 10px 3px #ffd34d,0 0 24px 8px #ffb020aa}
+.balance{display:flex;flex-wrap:wrap;gap:12px 26px;align-items:center;background:linear-gradient(100deg,#40300e,#14110a 60%);border:1px solid #5a4415;border-radius:12px;padding:20px 22px}
+.balance strong{font:700 40px/1 var(--mono);color:var(--amber)}.balance p{color:#d9cba9;max-width:52ch;font-size:15px}
+.coin{display:inline-block;width:.8em;height:.8em;border-radius:50%;background:var(--amber);box-shadow:inset 0 0 0 .13em #7a5410;vertical-align:-.04em;margin-right:.35em}
+.goods{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.goods li{display:grid;grid-template-rows:1fr;justify-items:center;align-items:center;gap:8px;text-align:center;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 10px 12px}
+.goods .own{border-color:#2c6b45;background:#101d18}.goods .poor .avatar{opacity:.45}.goods h3{font-size:16px;font-weight:600;line-height:1.25}
+.goods .avatar{width:78px;height:78px;border-radius:16px;font-size:42px}.goods small{color:var(--dim);font-size:14px;line-height:1.35}
+.goods button{width:100%;min-height:44px;border-radius:8px;border:1px solid var(--amber);background:none;color:var(--amber);font:700 15px/1.2 var(--mono);cursor:pointer}
+.goods button:hover:enabled{background:#2b210c}.goods [data-act=buy]{background:var(--amber);color:#1c1402}.goods [data-act=buy]:hover:enabled{background:#ffc552}
+.goods [aria-pressed]{border-color:var(--green);color:var(--green)}.goods [aria-pressed]:hover:enabled{background:#12251a}.goods [aria-pressed=true]{background:#17301f;border-color:#17301f}
+.goods button:disabled{border-color:var(--line);color:var(--dim);cursor:default}
+.unknown{display:grid;place-items:center;width:78px;height:78px;border-radius:16px;background:var(--win);color:var(--dim);border:2px dashed var(--line);font:700 34px/1 var(--mono)}
+.gain{color:var(--amber);font:700 17px/1.4 var(--mono)}
+@media(max-width:700px){.goods{grid-template-columns:repeat(2,minmax(0,1fr))}.balance strong{font-size:32px}
+.menu .framed{margin:0 4px}}

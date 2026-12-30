@@ -7,10 +7,10 @@ What exists now. Planned work is in [roadmap.md](roadmap.md); exact behaviour is
 | Path | Contents now |
 |---|---|
 | `app/main.py` | The FastAPI app: loads the stories and creates the run store at startup, adds the routes of `app/api` and `app/web` and the app-wide 422 answer, serves the static files at `/static`, and has `GET /health` |
-| `app/api` | The six game routes (`routes.py`), the three account routes and the login check (`accounts.py`), the six profile routes (`profile.py`) with the medals as they are sent (`medals.py`) and the pictures and upload checks (`pictures.py`), what they accept and return (`schemas.py`), the 422 answer (`errors.py`), the runs in memory (`store.py`), and saving a finished run and reading its record (`saved.py`) |
+| `app/api` | The six game routes (`routes.py`), the three account routes and the login check (`accounts.py`), the six profile routes (`profile.py`) with the medals as they are sent (`medals.py`) and the pictures, frames and upload checks (`pictures.py`), the four store routes and the steps of a purchase (`shop.py`), what they accept and return (`schemas.py`), the 422 answer (`errors.py`), the runs in memory (`store.py`), and saving a finished run and reading its record (`saved.py`) |
 | `app/auth` | Password hashing (`passwords.py`), and registration, login, logout and tokens (`accounts.py`) |
-| `app/game` | The turn format (`turn.py`), the turn validator (`validator.py`), the meters, score and rank (`scoring.py`), the rules of one run (`run.py`) and the medal rules (`medals.py`) |
-| `app/db` | Engine and session (`engine.py`), tables (`models.py`), the queries for users and tokens (`accounts.py`) and for finished runs and the leaderboard (`runs.py`) and for the displayed medal, the picture and uploads (`profiles.py`), and Alembic migrations |
+| `app/game` | The turn format (`turn.py`), the turn validator (`validator.py`), the meters, score and rank (`scoring.py`), the rules of one run (`run.py`), the medal rules (`medals.py`), the points of a run (`points.py`), and the items of the store with the rules of the two secrets (`items.py`) |
+| `app/db` | Engine and session (`engine.py`), tables (`models.py`), the queries for users and tokens (`accounts.py`) and for finished runs and the leaderboard (`runs.py`) and for the displayed medal, the picture, the frame and uploads (`profiles.py`) and for purchases (`purchases.py`), and Alembic migrations |
 | `app/stories` | The offline story loader (`loader.py`), which checks every turn with the validator from `app/game`, and one story, `cicd-token-leak.json` |
 | `app/web` | The browser UI: `GET /` with its security headers (`routes.py`), and the page, styles, scripts and fonts (`static/`) |
 | `app/llm`, `app/prompts` | Empty |
@@ -66,19 +66,30 @@ Reading a run tries, in this order: a finished run in memory, the record in the 
 
 The browser UI is plain JavaScript without a build step ([ADR 0008](adr/0008-browser-ui-without-a-build-step.md)). It uses the same API routes as any other client:
 
-- `api.js` is the only script that sends requests, and the only one that knows the token. It keeps the token, the username and the picture in `sessionStorage`, sends the token as `Authorization: Bearer`, and deletes all three on logout or when the server refuses the token (401). It asks the browser not to cache any answer, so nothing of the last user is left after logout.
-- `screens.js` builds each screen from the API's answer, as plain text, and the menu above it. Each screen names its menu item, and a new page is one line in `MENU`. Icons are drawn with DOM methods. Medals and pictures are `<img>` elements: the ready-made ones are SVG files in `medals/` and `pictures/`.
+- `api.js` is the only script that sends requests, and the only one that knows the token. It keeps the token, the username, the picture and the frame in `sessionStorage`, sends the token as `Authorization: Bearer`, and deletes all four on logout or when the server refuses the token (401). It asks the browser not to cache any answer, so nothing of the last user is left after logout.
+- `screens.js` builds each screen from the API's answer, as plain text, and the menu above it. Each screen names its menu item, and a new page is one line in `MENU`. Icons are drawn with DOM methods. Medals and pictures are `<img>` elements: the ready-made, bought and secret ones are SVG files in `medals/` and `pictures/`. A frame is a style in `style.css`, and its class is the ID of the item.
 - `picture.js` prepares an upload: it cuts out the centered square, scales it to 256 by 256 and makes a JPEG. The page's Content-Security-Policy blocks `blob:` pictures, so the page shows an upload only from the server.
-- `app.js` decides from the address which page is shown: the game (`/`), My runs (`/#my-runs`), one saved run (`/#my-runs/<run ID>`), the leaderboard (`/#leaderboard`) or the profile (`/#profile`). Buttons only change the address, so a refresh, Back and Forward work. These other pages never touch the run in progress. "Play" and "Back to the game" drop a finished run from the tab and open the story list.
-- `app.js` also handles the login form, clicks, keys and moves between screens. It has a copy of the username and password rules, and a test compares it with `app/auth`. It keeps four things in `sessionStorage`, so they survive a refresh: the current run, the run before the last choice (for the meter movement), the starting meters (for the total changes in the debrief) and the run's owner. A change on the profile page shows the profile that the server sends back, and `app.js` keeps no copy of it. After a login, a run of another user is deleted before anything is shown.
+- `app.js` decides from the address which page is shown: the game (`/`), My runs (`/#my-runs`), one saved run (`/#my-runs/<run ID>`), the leaderboard (`/#leaderboard`), the profile (`/#profile`) or the store (`/#store`). Buttons only change the address, so a refresh, Back and Forward work. These other pages never touch the run in progress. "Play" and "Back to the game" drop a finished run from the tab and open the story list.
+- `app.js` also handles the login form, clicks, keys and moves between screens. It has a copy of the username and password rules, and a test compares it with `app/auth`. It keeps four things in `sessionStorage`, so they survive a refresh: the current run, the run before the last choice (for the meter movement), the starting meters (for the total changes in the debrief) and the run's owner. A change on the profile page or in the store shows the page that the server sends back, and `app.js` keeps no copy of it. It never sends a purchase again: after a lost reply it loads the store, which shows what is true. After a login, a run of another user is deleted before anything is shown.
 
-[mockup/screens.html](mockup/screens.html) is the approved design: open it in a browser to see the look and texts. It has no My runs, because it was added later. [mockup/leaderboard-menu-login.html](mockup/leaderboard-menu-login.html) is the approved design of the leaderboard, the menu and the login screen. [mockup/profile-medals.html](mockup/profile-medals.html) is the approved design of the medals, the pictures and the profile. The Store in the last two is not built yet. All three files are references, not part of the app.
+[mockup/screens.html](mockup/screens.html) is the approved design: open it in a browser to see the look and texts. It has no My runs, because it was added later. [mockup/leaderboard-menu-login.html](mockup/leaderboard-menu-login.html) is the approved design of the leaderboard, the menu and the login screen. [mockup/profile-medals.html](mockup/profile-medals.html) is the approved design of the medals, the pictures and the profile. [mockup/store.html](mockup/store.html) is the approved design of the store, with other words beside the balance. All four files are references, not part of the app.
 
-Runs in progress live in the memory of one server process ([ADR 0007](adr/0007-runs-in-memory.md)). The database holds users, login tokens ([ADR 0009](adr/0009-random-tokens-in-the-database.md)) and finished runs.
+Runs in progress live in the memory of one server process ([ADR 0007](adr/0007-runs-in-memory.md)). The database holds users, login tokens ([ADR 0009](adr/0009-random-tokens-in-the-database.md)), uploads, purchases and finished runs.
 
 The packages for accounts import in one direction: `app/api` → `app/auth` → `app/db`. A new route that needs login takes the parameter `user: CurrentUser`. Every query that reads runs needs the user ID. The one exception is `leaderboard()` in `app/db/runs.py`, which reads the best run of each player and selects no path and no run ID.
 
 Medals are not stored. `app/api/medals.py` turns the user's saved runs into plain values, and `standings()` in `app/game/medals.py` works out from them how far each medal is and which run earned it first. The profile, the result of a finished run and the leaderboard use it, each with one query of the runs of the user who asks. `app/api/medals.py` is also the only place that names a medal for a player, so the secret one stays "???" for a user who has not earned it.
+
+Points and the two secrets are not stored either. `run_points()` in `app/game/points.py` works out what each run earned, and `unlocks()` in `app/game/items.py` which run unlocked each secret. `outcome()` in `app/api/saved.py` puts the points, medals and secrets of one finished run together, so they are the same right after the run, after a refresh and in My runs. `app/api/pictures.py` is the only place that names a picture or a frame, and puts "???" on a secret that the user who asks has not unlocked.
+
+A purchase is one transaction in `buy()` in `app/api/shop.py` ([ADR 0011](adr/0011-points-and-purchases.md)):
+
+1. `lock_user()` updates the user's row without changing it, so another purchase of this user waits.
+2. The purchases of the user are read. If the item is among them, it stops: "already owned".
+3. The runs of the user are read. If the balance is below the price, it stops: "not enough points".
+4. One row with the item, the price and the time is inserted and committed.
+
+The first step must stay before the reads. Otherwise two purchases at the same moment both see the old balance.
 
 An uploaded picture is the raw body of its request. `upload_body()` in `app/api/pictures.py` stops reading at 300 KB, before the login check takes a database connection. `find_upload()` in `app/db/profiles.py`, for the public address of the picture, is the only query that loads the content.
 
@@ -95,7 +106,7 @@ By convention, not tested: import from a package, not its files.
 
 ## Database
 
-`DATABASE_URL` selects the database. If it is empty, the app uses a local SQLite file, `incident_command.db`. Migration `0001` creates `users` and `runs`, `0002` creates `tokens`, `0003` adds `story_id` to `runs`, and `0004` adds `medal` and `picture` to `users` and creates `uploads`. `0003` stops, with nothing changed, if there are offline runs without a story: the app never wrote any, so they must be deleted by hand.
+`DATABASE_URL` selects the database. If it is empty, the app uses a local SQLite file, `incident_command.db`. Migration `0001` creates `users` and `runs`, `0002` creates `tokens`, `0003` adds `story_id` to `runs`, `0004` adds `medal` and `picture` to `users` and creates `uploads`, and `0005` adds `frame` to `users` and creates `purchases`. `0003` stops, with nothing changed, if there are offline runs without a story: the app never wrote any, so they must be deleted by hand.
 
 A connection to Postgres is given up after 10 seconds, before the browser gives up at 15.
 
@@ -106,8 +117,18 @@ A connection to Postgres is given up after 10 seconds, before the browser gives 
 | `id` | Integer, primary key |
 | `username` | Up to 20 characters, unique in any letter case |
 | `password_hash` | Argon2id hash, up to 255 characters |
-| `medal` | ID of the displayed medal, up to 32 characters, or empty. The lists of medals and pictures are in code, so the database does not check these two |
-| `picture` | ID of a ready-made picture, or `upload`. Empty: the first letter of the username |
+| `medal` | ID of the displayed medal, up to 32 characters, or empty. The lists of medals, pictures and frames are in code, so the database does not check these three |
+| `picture` | ID of a ready-made, bought or secret picture, or `upload`. Empty: the first letter of the username |
+| `frame` | ID of the frame in use, up to 32 characters. Empty: none |
+
+**`purchases`** (one row per bought item, never changed)
+
+| Column | Notes |
+|---|---|
+| `user_id` | Foreign key to `users.id`; deleting the user deletes the purchases |
+| `item` | ID of the item, up to 32 characters. Together with `user_id` the primary key, so an item is bought once |
+| `price` | What was paid, above 0; the database checks this |
+| `bought_at` | Time with zone, stored as UTC |
 
 **`uploads`** (at most one row per user, the uploaded picture)
 

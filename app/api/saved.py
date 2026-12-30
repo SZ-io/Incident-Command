@@ -1,22 +1,34 @@
 """Finished runs and their records in the database (runs spec)."""
 
-from collections.abc import Sequence
+from collections.abc import Collection
 from datetime import UTC, datetime
+from uuid import UUID
 
 from app.db import Run as SavedRun
-from app.db import Session, save_run
-from app.game import ChoiceRejected, Meters, Run, rank, score
+from app.db import Session, list_runs, save_run
+from app.game import (
+    SECRETS,
+    ChoiceRejected,
+    Meters,
+    Run,
+    rank,
+    run_points,
+    score,
+    standings,
+    unlocks,
+)
 from app.stories import Story
 
-from .medals import Standings, medal_name
-from .pictures import picture_view
+from .medals import Standings, finished_runs, medal_name, medals_of_run
+from .pictures import frame_view, picture_url, picture_view
 from .schemas import (
     LeaderboardEntry,
-    MedalName,
+    Outcome,
     Result,
     RunView,
     SavedRunSummary,
     StoryName,
+    UnlockedSecret,
     debrief_view,
     meters_view,
 )
@@ -42,6 +54,28 @@ def save_finished(session: Session, run: Run) -> str:
     return save_run(session, record)
 
 
+def outcome(session: Session, user_id: int, run_id: UUID) -> Outcome:
+    """What this finished run of the user brought. Worked out from all saved runs, so it
+    is the same each time.
+    """
+    runs = finished_runs(list_runs(session, user_id))
+    unlocked_by = unlocks(runs)
+    return Outcome(
+        points=run_points(runs)[run_id],
+        medals=medals_of_run(standings(runs), run_id),
+        secrets=[
+            UnlockedSecret(
+                kind=secret.kind,
+                id=secret.id,
+                name=secret.name,
+                url=picture_url(secret.id) if secret.kind == "picture" else None,
+            )
+            for secret in SECRETS
+            if unlocked_by.get(secret.id) == run_id
+        ],
+    )
+
+
 # In every view, the story is None if it was removed or the run was live.
 
 
@@ -57,9 +91,7 @@ def saved_summary(record: SavedRun, story: Story | None) -> SavedRunSummary:
     )
 
 
-def saved_view(
-    record: SavedRun, story: Story | None, medals: Sequence[MedalName]
-) -> RunView:
+def saved_view(record: SavedRun, story: Story | None, outcome: Outcome) -> RunView:
     """The result comes from the record. Only the lessons come from the story."""
     replayed = replay(record, story) if story else None
     return RunView(
@@ -73,18 +105,25 @@ def saved_view(
         result=Result(
             score=record.score,
             rank=record.rank,
-            medals=list(medals),
+            points=outcome.points,
+            medals=outcome.medals,
+            secrets=outcome.secrets,
             debrief=debrief_view(replayed) if replayed else None,
         ),
     )
 
 
 def leaderboard_entry(
-    row, story: Story | None, user_id: int, standings: Standings
+    row,
+    story: Story | None,
+    user_id: int,
+    standings: Standings,
+    unlocked: Collection[str],
 ) -> LeaderboardEntry:
     """Built field by field, so nothing else about another user's run is sent.
 
-    `user_id` and `standings` are of the user who asks: a secret medal stays secret.
+    `user_id`, `standings` and `unlocked` are of the user who asks: what is secret for
+    that user stays secret.
     """
     return LeaderboardEntry(
         username=row.username,
@@ -93,7 +132,8 @@ def leaderboard_entry(
         mode=row.mode,
         story=story_name(row, story),
         you=row.user_id == user_id,
-        picture=picture_view(row.picture, row.upload_key),
+        picture=picture_view(row.picture, row.upload_key, unlocked),
+        frame=frame_view(row.frame, unlocked),
         medal=medal_name(row.medal, standings),
     )
 
