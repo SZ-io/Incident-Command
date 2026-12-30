@@ -6,6 +6,7 @@ These tests use the real path: a migrated SQLite file and real tokens.
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
+from traceback import format_exception
 from uuid import uuid4
 
 import pytest
@@ -20,7 +21,8 @@ from helpers import (
     new_login,
     register,
 )
-from sqlalchemy import select
+from sqlalchemy import select, text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app import auth
@@ -82,6 +84,19 @@ def test_check_1_register_and_duplicate(client):
 
     assert login(client).status_code == 200
     assert login(client, password="other-pass1").status_code == 401
+
+
+def test_a_failing_registration_logs_no_name_and_no_hash(database, caplog):
+    with database.begin() as connection:
+        connection.execute(text("DROP TABLE tokens"))
+        connection.execute(text("DROP TABLE users"))
+    with TestClient(app) as client, pytest.raises(OperationalError) as caught:
+        register(client)
+    # The server writes this error, with its causes, to the log.
+    log = "".join(format_exception(caught.value)) + caplog.text
+    assert "INSERT INTO users" in log
+    assert "Dana" not in log
+    assert "$argon2" not in log
 
 
 def test_check_1_two_registrations_at_the_same_moment(client, session):

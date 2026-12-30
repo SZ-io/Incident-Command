@@ -31,7 +31,10 @@ def make_engine(url: URL) -> Engine:
     postgres = url.get_backend_name() == "postgresql"
     connect_args = {"connect_timeout": 10} if postgres else {}
     # pre_ping: Neon drops idle connections, so check one before using it.
-    engine = create_engine(url, pool_pre_ping=True, connect_args=connect_args)
+    # hide_parameters: a failed query must not write a password hash to the log.
+    engine = create_engine(
+        url, pool_pre_ping=True, connect_args=connect_args, hide_parameters=True
+    )
     if engine.dialect.name == "sqlite":
 
         @event.listens_for(engine, "connect")

@@ -1,3 +1,3 @@
-from .routes import STATIC, router
+from .routes import STATIC, PageFiles, router
 
-__all__ = ["STATIC", "router"]
+__all__ = ["STATIC", "PageFiles", "router"]
