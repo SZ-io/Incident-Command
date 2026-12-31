@@ -1,13 +1,15 @@
 # CLAUDE.md
 
 Incident-Command is a 3-turn incident-response game (HIT course project): FastAPI and Postgres, with login and a leaderboard.
-Status: M0, M1 (offline game) and M2 (accounts and data) are done and verified (`docs/verification`); M3 (live AI) has started: of it, #28 (offline stories 2 and 3) is done. Next are the review 1 fixes of #30. In M2, #16 (register and login), #17 (saved runs and My runs), #18 (leaderboard and menu), #19 (login UI), #48 (medals and profile) and #49 (store) are done. `GET /health`, the database (`app/db`), the turn validator, run rules, scoring, medal, points and store item rules (`app/game`), the offline stories (`app/stories`: the loader and three stories), accounts and login tokens (`app/auth`), the game API with saved runs, the leaderboard, the profile and the store (`app/api`) and the browser UI (`app/web`: login, story picker, loading screen, war room, debrief, My runs, an opened saved run, the leaderboard, the profile, the store and the menu) work; the other packages below are empty. CI runs tests, lint, a secret scan and spec validation. Every run route needs a login token, so the database must be migrated before running. A finished run is saved in the database before the player sees the result. A path that loses money caps the rank (field `money` of a story), never the score. Medals, points and the two secrets of the store are worked out from saved runs, never stored; purchases are stored (`docs/adr/0011-points-and-purchases.md`). Uploaded pictures are public at a random address (`docs/adr/0010-public-addresses-for-uploaded-pictures.md`). Runs in progress live in memory, so run one server process (`docs/adr/0007-runs-in-memory.md`).
+Status: M0, M1 (offline game) and M2 (accounts and data) are done and verified (`docs/verification`); M3 (live AI) has started: of it, #28 (offline stories 2 and 3) is done. Of #30 (M4), the first part, the fixes of review 1, is done; it stays open for review 2. Next is #21. In M2, #16 (register and login), #17 (saved runs and My runs), #18 (leaderboard and menu), #19 (login UI), #48 (medals and profile) and #49 (store) are done. `GET /health`, the database (`app/db`), the turn validator, run rules, scoring, medal, points and store item rules (`app/game`), the offline stories (`app/stories`: the loader and three stories), accounts and login tokens (`app/auth`), the game API with saved runs, the leaderboard, the profile and the store (`app/api`) and the browser UI (`app/web`: login, story picker, loading screen, war room, debrief, My runs, an opened saved run, the leaderboard, the profile, the store and the menu) work; the other packages below are empty. CI runs tests on SQLite, the database tests on Postgres 18, lint, a secret scan and spec validation. At most 15 requests use the database at once and bodies are limited (`app/api/limits.py`, `docs/adr/0012-limits-on-requests.md`). Every run route needs a login token, so the database must be migrated before running. A finished run is saved in the database before the player sees the result. A path that loses money caps the rank (field `money` of a story), never the score. Medals, points and the two secrets of the store are worked out from saved runs, never stored; purchases are stored (`docs/adr/0011-points-and-purchases.md`). Uploaded pictures are public at a random address (`docs/adr/0010-public-addresses-for-uploaded-pictures.md`). Runs in progress live in memory, so run one server process (`docs/adr/0007-runs-in-memory.md`).
 
 ## Design constraints
 
 - **Two story sources:** each turn is written live by an AI or comes from an offline story. The game must be playable without the AI.
 - **Code is the authority, not the AI:** the AI writes the turn; code validates it and computes the score.
 - **Four score dimensions:** uptime, exposure, evidence and speed.
+- **No AI call while holding a database place, a thread or a run's lock** (ADR 0012). `CurrentUser` and `DbSession` hold a place until the route returns.
+- A route reaches the database only through `DbSession`.
 - API keys and database URLs come from environment variables (`.env.example`, `SECURITY.md`).
 
 ## Commands
@@ -19,13 +21,14 @@ uv run alembic upgrade head                      # required before running; DATA
 uv run uvicorn app.main:app --reload             # run
 uv run pytest                                    # all tests
 uv run pytest tests/test_health.py::test_health  # single test
+sh scripts/test_postgres.sh                      # database tests on Postgres 18; needs Docker, takes pytest arguments
 uv run ruff check .                              # lint
 uv run pre-commit run --all-files                # all hooks (tracked files only)
 ```
 
 ## Layout
 
-- `app/api`: HTTP routes; api routes stay thin
+- `app/api`: HTTP routes and the limits on requests; api routes stay thin
 - `app/game`: turn validation, rules, scoring, medals, points and store items; pure Python
 - `app/stories`: offline stories
 - `app/llm`: OpenRouter client
@@ -33,6 +36,7 @@ uv run pre-commit run --all-files                # all hooks (tracked files only
 - `app/db`: database models, queries and migrations
 - `app/auth`: login, password hashing and tokens
 - `app/web`: browser UI
+- `scripts`: the Postgres test run
 
 Import rules (the first four are enforced by `tests/test_architecture.py`):
 - `app/game` imports no other app package, nor fastapi, sqlalchemy or httpx
