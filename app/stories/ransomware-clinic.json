@@ -1,0 +1,462 @@
+{
+  "title": "Ransomware at the clinic",
+  "intro": "It is 07:12. You are the Incident Commander for a clinic. Files on its servers are being locked one by one, and a note demands 60,000 dollars. The first patients come at 08:00. You have three decisions.",
+  "money": {
+    "AAA": "lost",
+    "ACC": "lost",
+    "BBA": "lost",
+    "BBB": "lost",
+    "BBC": "lost",
+    "CAA": "lost",
+    "CBA": "lost"
+  },
+  "turns": {
+    "": {
+      "turn": 1,
+      "title": "The files are being locked",
+      "mitre": "T1486",
+      "situation": "An unknown program is locking the files on the clinic's file server, one after another, so nobody can open them. The booking and records servers still work. A note demands 60,000 dollars by 18:00 to unlock the files. The first patients come at 08:00.",
+      "logs": [
+        "[07:05:10] ALERT files-01: new note found, 'pay 60,000 dollars by 18:00 to open your files'",
+        "[07:08:35] CRIT files-01: letters and scans locked since 06:50, more every minute",
+        "[07:12:00] INFO booking-01: appointments open as usual, records-01 also working"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Keep the servers running and restore the locked files from last night's backup",
+          "hint": "reception keeps working · servers stay connected",
+          "effects": { "uptime": 5, "exposure": 15, "evidence": -5, "speed": 5 },
+          "lesson": "The restored files were locked too, because nobody stopped the locking first. A stolen login and the program stayed active, and the restore opened a way to the backups."
+        },
+        {
+          "id": "B",
+          "text": "Switch off every server in the clinic at once, before more files are locked",
+          "hint": "stops everything fast · loses what is in memory",
+          "effects": { "uptime": -15, "exposure": -10, "evidence": -10, "speed": 20 },
+          "lesson": "Switching off stopped the locking, but the proof in memory was lost. Do it only if you cannot disconnect. A stolen login and the program were still there."
+        },
+        {
+          "id": "C",
+          "text": "Cut the servers off from the network, but leave all of them switched on",
+          "hint": "limits the spread · reception loses its systems",
+          "effects": { "uptime": -15, "exposure": -10, "evidence": 10, "speed": 15 },
+          "lesson": "Disconnecting stopped the spread, and servers that stayed on kept the proof. Reception lost its systems, a stolen login was still open, and the backups were within reach."
+        }
+      ]
+    },
+    "A": {
+      "turn": 2,
+      "title": "The restored files are locked again",
+      "mitre": "T1486",
+      "situation": "The restored files were locked again within minutes. Someone at the unknown address 203.0.113.80 is using the remote login of Racklantern, the company that maintains your servers. They have now opened the backup server too. The first patients come at 08:00.",
+      "logs": [
+        "[07:16:30] INFO backup-01: files copied back to files-01 from last night's backup",
+        "[07:20:15] CRIT files-01: restored files locked again",
+        "[07:23:40] ALERT remote-access: racklantern-support from 203.0.113.80 opened backup-01"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Restore the files once more, and keep the servers running for the patients",
+          "hint": "reception keeps working · the restore takes time",
+          "effects": { "uptime": 5, "exposure": 20, "evidence": -10, "speed": -5 },
+          "lesson": "The second restore failed for the same reason as the first. The stolen login and the program stayed active, and the backups were within the intruder's reach all along."
+        },
+        {
+          "id": "B",
+          "text": "Disconnect all the servers and the backup server, and close the remote login",
+          "hint": "protects every server · reception works on paper",
+          "effects": { "uptime": -20, "exposure": -25, "evidence": 10, "speed": 20 },
+          "lesson": "Cutting off the backup server saved last night's backup, and closing the login shut the way in. Reception worked on paper, and the program was still on the servers."
+        },
+        {
+          "id": "C",
+          "text": "Block the intruder's address, and leave all the servers running as they are",
+          "hint": "reception keeps working · covers one address",
+          "effects": { "uptime": 0, "exposure": 10, "evidence": -5, "speed": 10 },
+          "lesson": "An address is easy to change. The stolen login was the real way in and stayed open, the program kept running, and the backups were still within reach."
+        }
+      ]
+    },
+    "B": {
+      "turn": 2,
+      "title": "Every server is off",
+      "mitre": "T1486",
+      "situation": "The locking has stopped, because all four servers are off: files, booking, records and backup. Now reception has no appointment list, and the first patients come at 08:00. Nobody knows how the intruder got in. The note still demands 60,000 dollars by 18:00.",
+      "logs": [
+        "[07:16:20] INFO server-room: files-01, booking-01, records-01 and backup-01 switched off",
+        "[07:19:45] WARN reception: no appointment list, first patients at 08:00",
+        "[07:23:10] WARN incident-log: way in still unknown, what was in memory is lost"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Switch the servers on again, so that reception can see today's appointments",
+          "hint": "reception gets its list · less time to check",
+          "effects": { "uptime": 20, "exposure": 20, "evidence": -5, "speed": -10 },
+          "lesson": "Nothing had been removed, so the program started locking again with the servers. The stolen login was still open, and the backups were within the intruder's reach."
+        },
+        {
+          "id": "B",
+          "text": "Pay the 60,000 dollars now, so that the patients do not have to wait",
+          "hint": "may save time · costs 60,000 dollars",
+          "effects": { "uptime": 10, "exposure": 20, "evidence": -10, "speed": 15 },
+          "lesson": "The 60,000 dollars were lost, and paying guarantees nothing. The files in the backup were still good, the stolen login was open, and the program stayed on the servers."
+        },
+        {
+          "id": "C",
+          "text": "Work on paper, copy the servers' disks, and close every login from outside",
+          "hint": "keeps a copy as proof · reception is slower",
+          "effects": { "uptime": -10, "exposure": -10, "evidence": 25, "speed": 10 },
+          "lesson": "The disk copies replaced part of the lost proof, and closing every outside login shut the way in. Reception was slower, and the program was still on the servers."
+        }
+      ]
+    },
+    "C": {
+      "turn": 2,
+      "title": "Someone logged in last night",
+      "mitre": "T1078",
+      "situation": "The locking stopped at the file server. Its records show that someone came in at 22:40 last night with the remote login of Racklantern, the company that maintains your servers. That login is still open, and the backup server is still connected. Reception cannot see the appointments.",
+      "logs": [
+        "[07:16:40] INFO network: files-01, booking-01 and records-01 disconnected, all still on",
+        "[07:19:25] ALERT files-01: racklantern-support logged in at 22:40 from unknown address 203.0.113.80",
+        "[07:22:50] WARN remote-access: login of racklantern-support still open, backup-01 still connected"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Close the remote login, disconnect the backup server, and move reception to paper",
+          "hint": "protects the backup · reception works more slowly",
+          "effects": { "uptime": -5, "exposure": -20, "evidence": 10, "speed": 15 },
+          "lesson": "Closing the login shut the way in, and the backup was safe. Patients were still seen, only more slowly. The servers still had to be rebuilt."
+        },
+        {
+          "id": "B",
+          "text": "Reconnect the booking server, which still looks fine, so that reception can work",
+          "hint": "reception sees its list · the check comes later",
+          "effects": { "uptime": 15, "exposure": 20, "evidence": -10, "speed": 5 },
+          "lesson": "The booking server looked fine, but nobody had checked it, and the program on it locked it. The stolen login stayed open, and the backups were within reach."
+        },
+        {
+          "id": "C",
+          "text": "Keep the remote login open, and watch it to learn what they want",
+          "hint": "may show their plan · the login stays open",
+          "effects": { "uptime": 0, "exposure": 15, "evidence": 25, "speed": -20 },
+          "lesson": "The note had already said what the criminals wanted. Watching left the stolen login and the backups open, and gave them time to start deleting."
+        }
+      ]
+    },
+    "AA": {
+      "turn": 3,
+      "title": "Now the backups are locked too",
+      "mitre": "T1486",
+      "situation": "The second restore was locked as well, and now the backup server too. The last good copy is a drive from Sunday. It is unplugged, but lacks Monday and Tuesday. Racklantern's remote login is still open to the intruder. The first patients are on their way.",
+      "logs": [
+        "[07:31:20] CRIT files-01: files from the second restore locked",
+        "[07:35:45] CRIT backup-01: last night's backup locked",
+        "[07:38:30] WARN remote-access: racklantern-support still logged in from 203.0.113.80",
+        "[07:41:10] INFO backup-list: drive from Sunday is unplugged, in the cabinet"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Pay the 60,000 dollars, and wait for the tool that unlocks the files",
+          "hint": "may unlock the files · costs 60,000 dollars",
+          "effects": { "uptime": 0, "exposure": 20, "evidence": -10, "speed": 15 },
+          "lesson": "The 60,000 dollars were lost, and paying guarantees nothing. The clean Sunday drive was ignored, the login and the program stayed, and nobody had found the copied letters."
+        },
+        {
+          "id": "B",
+          "text": "Connect the Sunday drive to the file server, and copy the files back",
+          "hint": "servers stay in use · two days are missing",
+          "effects": { "uptime": 5, "exposure": 25, "evidence": -5, "speed": -10 },
+          "lesson": "The stolen login and the program were still active, so the Sunday drive was locked too. No good copy was left, and nobody had found the copied letters."
+        },
+        {
+          "id": "C",
+          "text": "Disconnect everything, close the remote login, and rebuild from the Sunday drive",
+          "hint": "starts again cleanly · reception works on paper",
+          "effects": { "uptime": -20, "exposure": -25, "evidence": 15, "speed": 10 },
+          "lesson": "Nobody could reach the unplugged drive, and it was connected only to clean servers. Two days had to be entered again, and nobody had found the copied letters."
+        }
+      ]
+    },
+    "AB": {
+      "turn": 3,
+      "title": "Which backup can you trust?",
+      "mitre": "T1486",
+      "situation": "All servers are disconnected, and Racklantern's remote login is closed. But last night's backup was made after the intruder came in, so the locking program is in it too. An unplugged drive from Sunday is clean, but lacks Monday and Tuesday. Reception works on paper.",
+      "logs": [
+        "[07:31:40] INFO network: all servers disconnected, login of racklantern-support closed",
+        "[07:35:55] WARN files-01: racklantern-support logged in from 203.0.113.80 at 22:40 last night",
+        "[07:39:20] ALERT backup-01: locking program found in last night's backup, made at 02:00"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Build clean servers, and bring back only the files that have been checked",
+          "hint": "fresh start with checked files · takes longer",
+          "effects": { "uptime": 15, "exposure": 0, "evidence": 20, "speed": -10 },
+          "lesson": "Clean servers with only checked files kept the program out, though it took longer. The copied letters were found later, and the patients still had to be told."
+        },
+        {
+          "id": "B",
+          "text": "Restore the complete servers from last night's backup, so that reception can work",
+          "hint": "reception can work soon · less time to check",
+          "effects": { "uptime": 20, "exposure": 25, "evidence": -15, "speed": 0 },
+          "lesson": "The intruder was in before last night's backup was made, so the complete servers brought the program back. Nobody had found the copied patient letters yet."
+        },
+        {
+          "id": "C",
+          "text": "Go back to the Sunday drive for everything, and enter two days again",
+          "hint": "clean and simple · two days are entered again",
+          "effects": { "uptime": 5, "exposure": -5, "evidence": -10, "speed": 10 },
+          "lesson": "The Sunday drive was clean, but good files from last night's backup went unused. The copied letters were found later, and the patients still had to be told."
+        }
+      ]
+    },
+    "AC": {
+      "turn": 3,
+      "title": "Same login, new address",
+      "mitre": "T1078",
+      "situation": "Blocking one address did not help. The intruder is back from 198.51.100.66, again with Racklantern's remote login. The booking server is locked, so reception has no appointment list. They have now opened the server with the patient records. The first patients are on their way.",
+      "logs": [
+        "[07:31:50] INFO firewall: address 203.0.113.80 blocked",
+        "[07:34:15] ALERT remote-access: racklantern-support logged in again from 198.51.100.66",
+        "[07:38:05] CRIT booking-01: appointments locked",
+        "[07:41:30] ALERT records-01: opened by racklantern-support from 198.51.100.66"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Block the new address as well, and watch the servers for the next one",
+          "hint": "servers keep running · covers one more address",
+          "effects": { "uptime": 0, "exposure": 20, "evidence": 5, "speed": -20 },
+          "lesson": "Addresses change easily. The patient records were locked too. The login and the program stayed active, the backups stayed within reach, and nobody found the copied letters."
+        },
+        {
+          "id": "B",
+          "text": "Close the remote login for good, and disconnect every server and the backups",
+          "hint": "protects the patient records · reception stops",
+          "effects": { "uptime": -15, "exposure": -25, "evidence": 15, "speed": 15 },
+          "lesson": "Closing the login shut the way in, not just one address, but reception stopped. The copied letters were found later, and the patients still had to be told."
+        },
+        {
+          "id": "C",
+          "text": "Pay the 60,000 dollars now, before the patient records are locked as well",
+          "hint": "may save the records · costs 60,000 dollars",
+          "effects": { "uptime": 5, "exposure": 15, "evidence": -10, "speed": 10 },
+          "lesson": "The 60,000 dollars were lost, and paying guarantees nothing. The login was still open, the program was still active, and nobody had found the copied letters."
+        }
+      ]
+    },
+    "BA": {
+      "turn": 3,
+      "title": "The locking starts again",
+      "mitre": "T1486",
+      "situation": "The servers are on again, and so is the locking. The booking server is now being locked too, so reception is losing the appointments. The patient records still open. Nobody knows yet how the intruder got in. The first patients are on their way.",
+      "logs": [
+        "[07:31:15] INFO server-room: all four servers switched on",
+        "[07:34:40] CRIT files-01: files are being locked again",
+        "[07:38:25] CRIT booking-01: appointments are being locked",
+        "[07:40:10] INFO records-01: patient records still open normally"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Switch every server off again, and send all of today's patients home now",
+          "hint": "stops the locking fast · no patients are seen",
+          "effects": { "uptime": -25, "exposure": -10, "evidence": -10, "speed": 20 },
+          "lesson": "The locking stopped, but nobody looked for the stolen login or found the copied letters. With paper lists, part of the clinic could have stayed open."
+        },
+        {
+          "id": "B",
+          "text": "Disconnect the servers, leave them on, and check who has logged in",
+          "hint": "may show what happened · reception uses paper",
+          "effects": { "uptime": -15, "exposure": -20, "evidence": 25, "speed": 10 },
+          "lesson": "The servers stayed on, so their records showed the stolen login, which was closed. The copied letters were found later, and the patients still had to be told."
+        },
+        {
+          "id": "C",
+          "text": "Keep the servers on, and copy the patient records to a new drive",
+          "hint": "aims to save the records · copying takes time",
+          "effects": { "uptime": 5, "exposure": 20, "evidence": -5, "speed": -15 },
+          "lesson": "The program locked the records and the new drive before the copy was done. Disconnect first, then copy. The login stayed open, and nobody had found the copied letters."
+        }
+      ]
+    },
+    "BB": {
+      "turn": 3,
+      "title": "Paid, and asked to pay again",
+      "mitre": "T1567",
+      "situation": "The 60,000 dollars are paid. You switched on only the file server, without the network, to try the criminals' tool: it opened half of the files. The other servers stay off. Now they want 40,000 dollars more, or 2,300 copied patient letters go online. No patient knows this.",
+      "logs": [
+        "[07:31:30] INFO payments: 60,000 dollars sent",
+        "[07:36:20] WARN files-01: on without network, tool opened half of the files, the rest stay locked",
+        "[07:40:50] ALERT mail-gateway: new message, 'we have 2,300 patient letters, pay 40,000 dollars more'"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Pay nothing more, close every outside login, tell the patients, and use the backups",
+          "hint": "patients can prepare · recovery takes longer",
+          "effects": { "uptime": -5, "exposure": -20, "evidence": 25, "speed": -10 },
+          "lesson": "The first 60,000 dollars stayed lost, because paying guarantees nothing. Only checked files came back from the backup, the login was closed, and the patients could be careful."
+        },
+        {
+          "id": "B",
+          "text": "Pay the 40,000 dollars as well, to keep the letters off the internet",
+          "hint": "may keep letters offline · costs 40,000 dollars",
+          "effects": { "uptime": 5, "exposure": 20, "evidence": -10, "speed": 5 },
+          "lesson": "Now 100,000 dollars were lost, and paying guarantees nothing: nobody can prove that the letters were deleted. The login and the program stayed, and patients were not told."
+        },
+        {
+          "id": "C",
+          "text": "Use the same tool on the other files, and open the clinic normally",
+          "hint": "reception can work soon · less time to check",
+          "effects": { "uptime": 10, "exposure": 15, "evidence": -15, "speed": -10 },
+          "lesson": "The 60,000 dollars were lost, and paying guarantees nothing. The tool removed neither the login nor the program, and the patients did not know about their letters."
+        }
+      ]
+    },
+    "BC": {
+      "turn": 3,
+      "title": "Racklantern wants the login back",
+      "mitre": "T1078",
+      "situation": "The disk copies show that the intruder used a stolen login of Racklantern, which maintains your servers, and copied 2,300 patient letters. No patient knows this. The locking program is in last night's backup too. Every outside login is closed. Racklantern wants its login back to help.",
+      "logs": [
+        "[07:32:10] ALERT disk-copy: racklantern-support logged in from 203.0.113.80 at 22:40 last night",
+        "[07:36:35] CRIT disk-copy: 2,300 patient letters sent to an outside storage site at 23:30",
+        "[07:39:50] WARN disk-copy: locking program found in last night's backup, made at 02:00",
+        "[07:43:15] INFO phone-desk: Racklantern asks for its remote login, to repair the servers quickly"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Rebuild the servers with Racklantern at the clinic, and tell the patients today",
+          "hint": "experts help on site · slower than remote help",
+          "effects": { "uptime": 25, "exposure": 0, "evidence": 25, "speed": -5 },
+          "lesson": "Racklantern helped without the stolen login. Only checked files came back from last night's backup, with new passwords, and patients could be careful. It took longer."
+        },
+        {
+          "id": "B",
+          "text": "Open the remote login for Racklantern again, but only for one hour today",
+          "hint": "experts can start soon · opens one login again",
+          "effects": { "uptime": 15, "exposure": 25, "evidence": -15, "speed": 5 },
+          "lesson": "The stolen login worked for the intruder too, and one hour was enough. The program was still on the servers, and patients had not been told about their letters."
+        },
+        {
+          "id": "C",
+          "text": "Restore the complete servers from last night's backup, without waiting for any help",
+          "hint": "servers return quickly · less time to check",
+          "effects": { "uptime": 5, "exposure": 20, "evidence": -15, "speed": 10 },
+          "lesson": "The restore was quick, but the disk copies had shown the program in last night's backup, so it came back. Patients were not told about their letters."
+        }
+      ]
+    },
+    "CA": {
+      "turn": 3,
+      "title": "The letters left before the locking",
+      "mitre": "T1567",
+      "situation": "The login is closed, the backups are safe, and reception works on paper. But the saved records show that at 23:30 someone copied 2,300 patient letters to an outside storage site. A new message says: pay 60,000 dollars by 18:00, or the letters go online.",
+      "logs": [
+        "[07:35:20] INFO remote-access: login of racklantern-support closed, backup-01 disconnected",
+        "[07:37:45] CRIT file-audit: 2,300 patient letters sent to an outside storage site at 23:30",
+        "[07:40:10] ALERT mail-gateway: new message, 'pay 60,000 dollars by 18:00 or we publish'"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Pay the 60,000 dollars today, so that the letters are not put online",
+          "hint": "may stop the letters · costs 60,000 dollars",
+          "effects": { "uptime": 15, "exposure": 25, "evidence": -15, "speed": -5 },
+          "lesson": "The 60,000 dollars were lost, and paying guarantees nothing: the criminals still had the letters. The servers still had to be rebuilt, and patients had not been told."
+        },
+        {
+          "id": "B",
+          "text": "Tell the patients today, and rebuild the servers from files that were checked",
+          "hint": "patients can prepare · reception gets many calls",
+          "effects": { "uptime": 20, "exposure": 0, "evidence": 25, "speed": -10 },
+          "lesson": "The patients could watch for misuse of their letters, and checked files kept the locking program out. It took longer, and the letters could still go online."
+        },
+        {
+          "id": "C",
+          "text": "Repair the servers first, and tell the patients when all the facts are known",
+          "hint": "servers return sooner · patients hear later",
+          "effects": { "uptime": 5, "exposure": 25, "evidence": -20, "speed": 5 },
+          "lesson": "The servers came back sooner, but patients did not know that strangers had their letters. Early notice helps people protect themselves, so do not wait for every fact."
+        }
+      ]
+    },
+    "CB": {
+      "turn": 3,
+      "title": "The booking server is locked too",
+      "mitre": "T1486",
+      "situation": "The booking server was locked minutes after you reconnected it, so reception has no appointments again. Racklantern's remote login is still open, and someone has used it to open the backup server, which holds last night's backup. The first patients are on their way.",
+      "logs": [
+        "[07:31:25] INFO network: booking-01 connected again",
+        "[07:35:10] CRIT booking-01: appointments locked",
+        "[07:39:45] ALERT remote-access: racklantern-support from 203.0.113.80 opened backup-01"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Pay the 60,000 dollars, and unlock the booking server with the criminals' tool",
+          "hint": "may unlock appointments · costs 60,000 dollars",
+          "effects": { "uptime": 5, "exposure": 20, "evidence": -15, "speed": 10 },
+          "lesson": "The 60,000 dollars were lost, and paying guarantees nothing. The open login and the program could lock the server again, and nobody had found the copied letters."
+        },
+        {
+          "id": "B",
+          "text": "Delete the locked files on the booking server, and start it again empty",
+          "hint": "reception gets a server · locked files are gone",
+          "effects": { "uptime": 10, "exposure": 20, "evidence": -25, "speed": 0 },
+          "lesson": "The deleted files were proof, and a free tool could have opened them one day. The program restarted, login and backups stayed open, and the copied letters went unnoticed."
+        },
+        {
+          "id": "C",
+          "text": "Disconnect both servers, close the remote login, and work from paper lists today",
+          "hint": "protects the backup · a slow day at reception",
+          "effects": { "uptime": -15, "exposure": -20, "evidence": 15, "speed": 10 },
+          "lesson": "The backup was saved and the login was closed, but reception worked slowly. The copied letters were found later, and the patients still had to be told."
+        }
+      ]
+    },
+    "CC": {
+      "turn": 3,
+      "title": "Your backup is being deleted",
+      "mitre": "T1078",
+      "situation": "While you watched, the intruder started to delete last night's backup. They use Racklantern's remote login, which is still open. The records now show every step on the backup server. A drive with a copy from Sunday is unplugged and safe. Reception still has no appointment list.",
+      "logs": [
+        "[07:31:55] INFO remote-access: racklantern-support from 203.0.113.80 still logged in, being watched",
+        "[07:36:40] ALERT backup-01: opened by racklantern-support, every step recorded",
+        "[07:41:05] CRIT backup-01: last night's backup is being deleted, part of it is gone",
+        "[07:43:30] INFO backup-list: drive from Sunday is unplugged, in the cabinet"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Disconnect the backup server, close the remote login, and save what is left",
+          "hint": "saves part of the backup · the watching ends",
+          "effects": { "uptime": -5, "exposure": -20, "evidence": 5, "speed": 20 },
+          "lesson": "Part of last night's backup was saved, to bring back only checked files. The copied letters were found later, and the patients still had to be told."
+        },
+        {
+          "id": "B",
+          "text": "Write to the criminals, offer to talk, and ask them to stop deleting",
+          "hint": "may slow them down · an answer takes time",
+          "effects": { "uptime": 5, "exposure": 20, "evidence": 0, "speed": -10 },
+          "lesson": "The message warned the criminals, who quickly deleted the rest of the backup. Ask the police and experts instead. The login stayed open, and the copied letters went unnoticed."
+        },
+        {
+          "id": "C",
+          "text": "Switch off the backup server, and wait for Racklantern to explain the login",
+          "hint": "stops the deleting · the answer takes time",
+          "effects": { "uptime": 0, "exposure": -5, "evidence": -15, "speed": -5 },
+          "lesson": "Part of the backup was saved, but the stolen login stayed open during the wait. Close first and ask afterwards. Nobody had found the copied letters yet."
+        }
+      ]
+    }
+  }
+}

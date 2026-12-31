@@ -7,6 +7,7 @@ import pytest
 from app.api.pictures import PICTURES
 from app.db import UPLOAD
 from app.game import (
+    CASEBOOK_STORIES,
     ITEMS,
     LEGEND_MEDALS,
     MEDALS,
@@ -114,12 +115,23 @@ def test_the_ninth_medal_unlocks_the_frame():
 
 
 def test_a_new_medal_changes_nothing(monkeypatch):
-    assert LEGEND_MEDALS == tuple(medal.id for medal in MEDALS)
-    never = Medal("tenth", "Tenth", "Never", lambda run: False)
+    assert LEGEND_MEDALS == tuple(m.id for m in MEDALS if m.id != "stories")
+    never = Medal("new", "New", "Never", lambda run: False)
     monkeypatch.setattr(medals, "MEDALS", (*MEDALS, never))
     runs = [*eight_medals(), make_run(speed=90)]
-    assert "tenth" in medals.standings(runs)
+    assert "new" in medals.standings(runs)
     assert unlocks(runs) == {FRAME: runs[-1].id}
+
+
+def test_casebook_does_not_count_for_the_frame():
+    runs = eight_medals()
+    runs += [make_run(story_id=story) for story in CASEBOOK_STORIES]
+    assert medals.standings(runs)["stories"].run_id  # nine medals, but not the nine
+    assert unlocks(runs) == {}
+    # The other direction: test_the_ninth_medal_unlocks_the_frame has no Casebook.
+    without = [*eight_medals(), make_run(speed=90)]
+    assert medals.standings(without)["stories"].run_id is None
+    assert unlocks(without) == {FRAME: without[-1].id}
 
 
 def test_one_run_can_unlock_both():

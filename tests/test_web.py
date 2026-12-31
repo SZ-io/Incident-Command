@@ -159,7 +159,7 @@ def test_every_frame_has_a_style():
 
 def test_the_browser_files_do_not_name_a_secret():
     secrets = [medal for medal in MEDALS if medal.secret] + list(SECRETS)
-    words = ["fired", "boss", "legend", "nine medals", "different ways"]
+    words = ["fired", "boss", "legend", "original medals", "different ways"]
     assert all(any(w in s.name.lower() for w in words) for s in secrets)
     for path in STATIC.rglob("*"):
         if path.suffix in {".js", ".css", ".html", ".svg"}:

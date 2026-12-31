@@ -47,7 +47,9 @@ ITEMS = (
 )
 
 BOSS = Secret("secret-picture", "picture", "The boss", "Get fired in 3 different ways")
-LEGEND = Secret("secret-frame", "frame", "Legend frame", "Earn all nine medals")
+LEGEND = Secret(
+    "secret-frame", "frame", "Legend frame", "Earn the nine original medals"
+)
 SECRETS = (BOSS, LEGEND)
 
 BOSS_RUNS = 3

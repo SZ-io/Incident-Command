@@ -59,12 +59,13 @@ Exposure stops at 0 in turn 1. The average is (80 + 100 + 80 + 50) / 4 = 77.5, s
 
 ## Offline stories
 
-An offline story is one JSON file in `app/stories`. The file name is the story's ID: `cicd-token-leak.json` has the ID `cicd-token-leak`. There are two stories so far, each with 13 turns and 27 paths:
+An offline story is one JSON file in `app/stories`. The file name is the story's ID: `cicd-token-leak.json` has the ID `cicd-token-leak`. There are three stories, each with 13 turns and 27 paths:
 
 | ID | Title | About |
 |---|---|---|
 | `cicd-token-leak` | CI/CD token leak | A stolen build credential |
 | `mailbox-takeover` | Mailbox takeover | An intruder in an accounting mailbox who wants a supplier payment of 48,000 dollars |
+| `ransomware-clinic` | Ransomware at the clinic | Locked files at a clinic, and criminals who want 60,000 dollars |
 
 The file has a title, a short intro and 13 turns. Only the field `money` is optional, and nothing else is allowed:
 
@@ -88,20 +89,22 @@ Each turn is stored under the choices that lead to it. So there is 1 first turn 
 
 `money` lists the full paths on which money is lost (`lost`) or may be lost (`at_risk`). It caps the rank, so that a good average does not hide the loss. The score, the points and the meters do not change. The turns know nothing about it, so an AI turn can never set a cap.
 
-`mailbox-takeover` has 11 such paths, and `cicd-token-leak` has none:
+`mailbox-takeover` has 11 such paths, `ransomware-clinic` has the 7 on which the ransom is paid, and `cicd-token-leak` has none:
 
-| The money | Best rank | Paths |
-|---|---|---|
-| Lost | C | `AAA`, `ABB`, `ACA`, `BAA`, `BBC`, `BCA`, `BCB`, `CCA` |
-| May be lost | B | `AAC`, `CCB`, `CCC` |
+| Story | The money | Best rank | Paths |
+|---|---|---|---|
+| `mailbox-takeover` | Lost | C | `AAA`, `ABB`, `ACA`, `BAA`, `BBC`, `BCA`, `BCB`, `CCA` |
+| `mailbox-takeover` | May be lost | B | `AAC`, `CCB`, `CCC` |
+| `ransomware-clinic` | Lost | C | `AAA`, `ACC`, `BBA`, `BBB`, `BBC`, `CAA`, `CBA` |
 
 If the cap lowers the rank, the debrief says why:
 
-| Path | Score | Rank from the score | Rank | Line in the debrief |
-|---|---|---|---|---|
-| `BAA` | 74 | B | C | "Rank lowered from B to C because the money was lost." |
-| `CCB` | 75 | A | B | "Rank lowered from A to B because the money may be lost." |
-| `ABB` | 53 | C | C | none |
+| Story | Path | Score | Rank from the score | Rank | Line in the debrief |
+|---|---|---|---|---|---|
+| `mailbox-takeover` | `BAA` | 74 | B | C | "Rank lowered from B to C because the money was lost." |
+| `mailbox-takeover` | `CCB` | 75 | A | B | "Rank lowered from A to B because the money may be lost." |
+| `mailbox-takeover` | `ABB` | 53 | C | C | none |
+| `ransomware-clinic` | `BBA` | 79 | A | C | "Rank lowered from A to C because the money was lost." |
 
 The capped rank is the one that is saved, so My runs, the leaderboard, the medals and The boss use it.
 
@@ -123,12 +126,13 @@ Every stored story must also follow these rules. The loader does not check them,
 - Always choosing the same letter never gives more than rank B.
 - In every turn, no option is at least as good as another one on all four meters.
 
-A test also fixes the score and rank of all 27 paths of each story, so a new story needs its own list there.
+A test also fixes the score and rank of all 27 paths of each story, so a new story needs its own list there. Another test keeps nine paths of `ransomware-clinic` at rank B or C: they do serious harm without losing money, for example by not telling the patients.
 
 | Story | S | A | B | C |
 |---|---|---|---|---|
 | `cicd-token-leak` | 2 | 8 | 12 | 5 |
 | `mailbox-takeover` | 2 | 7 | 10 | 8 |
+| `ransomware-clinic` | 2 | 6 | 9 | 10 |
 
 ### Example
 
@@ -289,11 +293,13 @@ A medal is earned by a finished run and stays earned. Code works the medals out 
 | Locked down | End with exposure 0 | Exposure 1 | Exposure 0 |
 | Rapid response | End with speed 90 or more | Speed 89 | Speed 90 |
 | Explorer | Finish 10 different paths | 9 paths | 10 paths |
+| Casebook | Finish all three offline stories | 2 stories | 3 stories |
 | You're fired (secret) | Finish with rank C | Score 60, rank B | Score 59, rank C |
 
 - The meters are the final ones, and exposure is the raw meter.
 - The rank is the final one, after the cap for [lost money](#lost-money). So score 74 can also earn You're fired, and score 75 may not earn Good call.
-- **Explorer** counts each path of each offline story once. The same letters in two stories are two paths. A live run does not count for it, but counts for every other medal.
+- **Explorer** counts each path of each offline story once. The same letters in two stories are two paths. A live run does not count for Explorer or Casebook, but counts for every other medal.
+- **Casebook** counts `cicd-token-leak`, `mailbox-takeover` and `ransomware-clinic` once each, with any path and rank. A story that is added later does not change it.
 - **A medal belongs to the first run that completed its rule.** Only the result of that run lists it in `medals`, also when the run is opened later.
 - **The secret medal** is sent as "???" with "A secret. Find it yourself." until the user has earned it, also when another player displays it on the leaderboard.
 
@@ -305,7 +311,7 @@ Example: a player's first three runs of `cicd-token-leak`.
 | A, A, B | 83, rank A | Rapid response |
 | A, B, B | 58, rank C | You're fired |
 
-After them, Explorer shows 3 of 10.
+After them, Explorer shows 3 of 10 and Casebook 1 of 3.
 
 A new medal is one entry in `MEDALS` in `app/game/medals.py`, and one drawing in `app/web/static/medals`.
 
@@ -383,7 +389,7 @@ They are not for sale. Finished runs unlock them, also runs from before the stor
 | Secret | Rule | Not yet | Unlocked |
 |---|---|---|---|
 | The boss (picture) | Get fired in 3 different ways: rank C on 3 different paths | A, B, B and B, A, B and again A, B, B | A, B, B and B, A, B and C, C, C |
-| Legend frame | Earn all nine medals | 8 medals | 9 medals |
+| Legend frame | Earn the nine original medals: all except Casebook | 8 of the nine, with or without Casebook | All nine |
 
 - As for Explorer, the same letters in two stories are two paths. Each live run with rank C counts as different.
 - A medal that is added later does not change the rule of Legend frame.
@@ -547,7 +553,7 @@ Example: Noa has 90 and is 1st, and Dana has 58 and is 2nd. Dana finishes a run 
 
 The profile shows the picture in its frame, the username, the displayed medal, the number of finished runs, the best score and the number of earned medals. Below them are all medals, and then the pictures.
 
-- **Medals:** one press on an earned medal displays it on the leaderboard, and a second press displays none. Medals that are not earned are grey. Explorer shows its progress, such as "Finish 10 different paths: 4 of 10".
+- **Medals:** one press on an earned medal displays it on the leaderboard, and a second press displays none. Medals that are not earned are grey. Explorer shows its progress, such as "Finish 10 different paths: 4 of 10", and so does Casebook.
 - **Pictures:** one press chooses a picture, and a second press goes back to the first letter of the username. Bought and unlocked pictures stand after the eight ready-made ones. An uploaded picture is one more choice, until it is replaced or removed with "Remove my upload".
 - The chosen medal and picture have a green border and a check mark. The menu follows once the server has accepted the change.
 - **Uploading:** the browser takes a PNG, JPEG or WebP file of up to 10 MB, cuts out the centered square, scales it to 256 by 256 pixels and sends only that. A phone photo is turned upright, and its notes, such as the location, are not sent.
@@ -564,7 +570,7 @@ The profile shows the picture in its frame, the username, the displayed medal, t
 
 If a choice is no longer possible, for example because the upload was removed in another tab, the page shows the profile as it is now.
 
-Example: Dana's only run is path A, A, C with score 90. The profile shows "Dana", "No medal displayed", 1 run, best score 90 and 6 / 9 medals. Rapid response, Explorer with "Finish 10 different paths: 1 of 10" and "???" are grey. Dana presses Good call, and the page says "Displaying: Good call".
+Example: Dana's only run is path A, A, C with score 90. The profile shows "Dana", "No medal displayed", 1 run, best score 90 and 6 / 10 medals. Rapid response, Explorer with "Finish 10 different paths: 1 of 10", Casebook with "Finish all three offline stories: 1 of 3" and "???" are grey. Dana presses Good call, and the page says "Displaying: Good call".
 
 ### Store page
 

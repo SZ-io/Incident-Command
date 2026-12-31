@@ -200,6 +200,11 @@ RESULTS = {
         BAA 74 C  BAB 90 S  BAC 80 A  BBA 79 A  BBB 70 B  BBC 59 C  BCA 68 C  BCB 69 C  BCC 78 A
         CAA 70 B  CAB 73 B  CAC 79 A  CBA 90 S  CBB 74 B  CBC 80 A  CCA 58 C  CCB 75 B  CCC 64 B
     """,
+    "ransomware-clinic": """
+        AAA 56 C  AAB 50 C  AAC 68 B  ABA 84 A  ABB 73 B  ABC 79 A  ACA 59 C  ACB 78 A  ACC 64 C
+        BAA 68 B  BAB 79 A  BAC 59 C  BBA 79 C  BBB 66 C  BBC 64 C  BCA 90 S  BCB 74 B  BCC 74 B
+        CAA 74 C  CAB 90 S  CAC 73 B  CBA 69 C  CBB 64 B  CBC 81 A  CCA 83 A  CCB 68 B  CCC 70 B
+    """,
 }
 STORED = load_stories()
 
@@ -237,6 +242,18 @@ def test_score_and_rank_of_all_27_paths(stored):
 
 def test_the_same_letter_three_times_never_gives_more_than_b(stored):
     assert {final_rank(stored, letter * 3) for letter in "ABC"} <= {"B", "C"}
+
+
+# Paths of ransomware-clinic that do serious harm without losing money: the patients
+# were knowingly not told, the program came back or locked more, or a good copy was lost.
+HARM = ["BCB", "BCC", "CAC", "ABB", "ACA", "BAC", "CBB", "AAB", "CCB"]
+
+
+@pytest.mark.parametrize("path", HARM)
+def test_serious_harm_without_lost_money_never_gives_more_than_b(path):
+    story = STORED["ransomware-clinic"]
+    assert path not in story.money  # so only the effects keep the rank down
+    assert final_rank(story, path) in {"B", "C"}
 
 
 def gains(option) -> tuple[int, ...]:

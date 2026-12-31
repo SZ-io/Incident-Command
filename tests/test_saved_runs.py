@@ -26,6 +26,7 @@ from app.stories import Story, load_stories
 STORIES = load_stories()
 STORY = STORIES["cicd-token-leak"]
 MAILBOX = STORIES["mailbox-takeover"]
+CLINIC = STORIES["ransomware-clinic"]
 NOT_FOUND = (404, {"detail": "run not found"})
 FINISHED = (409, {"detail": "the run is finished"})
 
@@ -339,6 +340,22 @@ def test_a_run_of_the_mailbox_story(client, dana):
     assert (entry["story"], entry["path"]) == (run["story"], "BAB")
 
 
+def test_a_run_of_the_ransomware_story(client, dana):
+    run = play(client, dana, "CAB", CLINIC.id)
+    title = "Ransomware at the clinic"
+    assert run["story"] == {"id": "ransomware-clinic", "title": title}
+    assert (run["result"]["score"], run["result"]["rank"]) == (90, "S")
+    assert run["result"]["rank_note"] is None
+    assert lessons(run) == [
+        CLINIC.turns[""].options[2].lesson,
+        CLINIC.turns["C"].options[0].lesson,
+        CLINIC.turns["CA"].options[1].lesson,
+    ]
+    [entry] = my_runs(client, dana)
+    assert (entry["story"], entry["path"]) == (run["story"], "CAB")
+    assert (entry["score"], entry["rank"]) == (90, "S")
+
+
 # The rank cap for lost money
 
 TO_C = "Rank lowered from B to C because the money was lost."
@@ -376,6 +393,24 @@ def test_rank_cap_in_the_result_and_in_the_record(client, dana, path):
         [row] = new_client.get("/api/leaderboard", headers=dana).json()
     for saved_run in (entry, row):
         assert (saved_run["score"], saved_run["rank"]) == (points, letter)
+
+
+def test_exactly_the_paid_paths_of_the_ransomware_story_are_lost():
+    paid = ["AAA", "ACC", "BBA", "BBB", "BBC", "CAA", "CBA"]
+    assert CLINIC.money == dict.fromkeys(paid, "lost")
+
+
+def test_a_paid_ransom_lowers_the_rank_from_a_to_c(client, dana):
+    run = play(client, dana, "BBA", CLINIC.id)
+    result = run["result"]
+    note = "Rank lowered from A to C because the money was lost."
+    assert (result["score"], result["rank"], result["rank_note"]) == (79, "C", note)
+    with restarted() as new_client:
+        assert read(new_client, dana, run["id"]).json() == run
+        [entry] = my_runs(new_client, dana)
+        [row] = new_client.get("/api/leaderboard", headers=dana).json()
+    for saved_run in (entry, row):
+        assert (saved_run["score"], saved_run["rank"]) == (79, "C")
 
 
 def test_no_other_path_has_a_lowered_rank(client, dana):

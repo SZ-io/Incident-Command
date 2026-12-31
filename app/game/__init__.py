@@ -1,5 +1,5 @@
 from .items import ITEMS, LEGEND_MEDALS, SECRETS, Item, Kind, Secret, unlocks
-from .medals import MEDALS, FinishedRun, Medal, Standing, standings
+from .medals import CASEBOOK_STORIES, MEDALS, FinishedRun, Medal, Standing, standings
 from .points import run_points
 from .run import ChoiceRejected, Run
 from .scoring import RANK_CAPS, START, Meters, apply_effects, rank, rank_note, score
@@ -13,6 +13,7 @@ from .validator import (
 )
 
 __all__ = [
+    "CASEBOOK_STORIES",
     "ITEMS",
     "LEGEND_MEDALS",
     "MEDALS",
