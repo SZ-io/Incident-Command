@@ -5,7 +5,7 @@ The name of a secret leaves this file only for a user who has unlocked it.
 
 from collections.abc import Collection
 
-from fastapi import HTTPException, Request
+from fastapi import HTTPException
 
 from app import db
 from app.game import ITEMS, SECRETS, unlocks
@@ -24,8 +24,6 @@ PICTURES = (
     ("blue-team", "Blue team"),
     ("robot", "Robot"),
 )
-
-UPLOAD_MAX = 300 * 1024
 
 # For a user's own picture and frame: what is in use was unlocked when it was chosen.
 EVERY_SECRET = frozenset(secret.id for secret in SECRETS)
@@ -99,16 +97,6 @@ def choose_picture(session: db.Session, user_id: int, choice: str | None) -> Non
         if choice not in [picture.id for picture in choices]:
             raise HTTPException(409, "you cannot choose this picture")
     db.set_picture(session, user_id, choice)
-
-
-async def upload_body(request: Request) -> bytes | None:
-    """The body, or None if it is too large. Stops reading there."""
-    data = b""
-    async for chunk in request.stream():
-        data += chunk
-        if len(data) > UPLOAD_MAX:
-            return None
-    return data
 
 
 def image_type(data: bytes) -> str | None:

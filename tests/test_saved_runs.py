@@ -1,8 +1,9 @@
 """Finished runs in the database (runs and game specs).
 
-These tests use the real path: a migrated SQLite file and real tokens.
+These tests use the real path: a migrated database and real tokens.
 """
 
+import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
@@ -19,7 +20,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.api import saved
-from app.db import Run, SaveFailed, User
+from app.db import Run, SaveFailed, User, save_run
 from app.main import app
 from app.stories import Story, load_stories
 
@@ -131,6 +132,41 @@ def test_check_5_last_choice_twice_at_the_same_moment(client, dana, database):
     responses = at_the_same_moment(lambda: choose(client, dana, run["id"], 3, "C"))
     assert sorted(response.status_code for response in responses) == [200, 409]
     assert [record.path for record in records(database)] == ["AAC"]
+
+
+def test_two_saves_at_the_same_moment(client, dana, database):
+    """Two sessions, because the lock of a run in memory lets only one save through."""
+    run = play(client, dana, "AA")
+    with Session(database) as session:
+        user_id = session.scalars(select(User.id)).one()
+
+    def save(path: str) -> str:
+        values = {"uptime": 95, "exposure": 0, "evidence": 95, "speed": 70}
+        record = Run(
+            id=UUID(run["id"]),
+            user_id=user_id,
+            path=path,
+            score=90,
+            rank="S",
+            mode="offline",
+            story_id=STORY.id,
+            finished_at=datetime.now(UTC),
+            **values,
+        )
+        with Session(database) as session:
+            return save_run(session, record)
+
+    def wait_after_insert(_conn, _cursor, statement, *_) -> None:
+        if statement.startswith("INSERT INTO runs"):
+            time.sleep(0.2)  # so the second insert meets the first, not committed
+
+    event.listen(database, "after_cursor_execute", wait_after_insert)
+    paths = at_the_same_moment(lambda: save("AAC"), lambda: save("AAB"))
+    event.remove(database, "after_cursor_execute", wait_after_insert)
+
+    [record] = records(database)
+    assert record.path in {"AAC", "AAB"}
+    assert paths == [record.path, record.path]
 
 
 def test_check_10_offline_run_is_saved_without_a_key(

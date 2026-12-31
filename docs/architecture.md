@@ -6,8 +6,8 @@ What exists now. Planned work is in [roadmap.md](roadmap.md); exact behaviour is
 
 | Path | Contents now |
 |---|---|
-| `app/main.py` | The FastAPI app: loads the stories and creates the run store at startup, adds the routes of `app/api` and `app/web` and the app-wide 422 answer, serves the static files at `/static`, and has `GET /health` |
-| `app/api` | The six game routes (`routes.py`), the three account routes and the login check (`accounts.py`), the six profile routes (`profile.py`) with the medals as they are sent (`medals.py`) and the pictures, frames and upload checks (`pictures.py`), the four store routes and the steps of a purchase (`shop.py`), what they accept and return (`schemas.py`), the 422 answer (`errors.py`), the runs in memory (`store.py`), and saving a finished run and reading its record (`saved.py`) |
+| `app/main.py` | The FastAPI app: loads the stories and creates the run store at startup, creates the database places, adds the body limit, the routes of `app/api` and `app/web` and the app-wide 422 answer, serves the static files at `/static`, and has `GET /health` |
+| `app/api` | The six game routes (`routes.py`), the three account routes and the login check (`accounts.py`), the six profile routes (`profile.py`) with the medals as they are sent (`medals.py`) and the pictures, frames and upload checks (`pictures.py`), the four store routes and the steps of a purchase (`shop.py`), the limits on requests (`limits.py`), what they accept and return (`schemas.py`), the 422 answer (`errors.py`), the runs in memory (`store.py`), and saving a finished run and reading its record (`saved.py`) |
 | `app/auth` | Password hashing (`passwords.py`), and registration, login, logout and tokens (`accounts.py`) |
 | `app/game` | The turn format (`turn.py`), the turn validator (`validator.py`), the meters, score and rank, with the cap for lost money (`scoring.py`), the rules of one run (`run.py`), the medal rules (`medals.py`), the points of a run (`points.py`), and the items of the store with the rules of the two secrets (`items.py`) |
 | `app/db` | Engine and session (`engine.py`), tables (`models.py`), the queries for users and tokens (`accounts.py`) and for finished runs and the leaderboard (`runs.py`) and for the displayed medal, the picture, the frame and uploads (`profiles.py`) and for purchases (`purchases.py`), and Alembic migrations |
@@ -51,9 +51,15 @@ sequenceDiagram
 
 At startup, `app/main.py` loads every story, and the loader checks each turn with the validator. A bad story stops the app.
 
+Every request passes the limits in `app/api/limits.py` first ([ADR 0012](adr/0012-limits-on-requests.md)):
+
+1. `BodyLimit` reads the body before any route. More than 16 KB, or 300 KB for a picture upload, gets 413.
+2. A route that uses the database takes `DbSession`. It waits for one of 15 places, without holding a thread or a connection, and gets 503 after 5 seconds. The page files, `GET /health` and the list of stories need no place.
+3. When the route is done, the connection and the place are given back, and only then is the answer sent.
+
 For each choice:
 
-1. `current_user` in `app/api` finds the user of the token, or answers 401.
+1. `current_user` in `app/api` finds the user of the token, or answers 401. It uses the same session, and so the same place, as the route.
 2. The route passes the choice and the user ID to the run store.
 3. The store finds the run of this user and takes the lock of that run. `app/game` checks the choice and computes the new meters. The route's code adds the next turn from the story. Only then is the new run stored.
 4. `schemas.py` builds the response. It leaves out the meter changes, and the lessons until the debrief.
@@ -76,7 +82,7 @@ The browser UI is plain JavaScript without a build step ([ADR 0008](adr/0008-bro
 
 Runs in progress live in the memory of one server process ([ADR 0007](adr/0007-runs-in-memory.md)). The database holds users, login tokens ([ADR 0009](adr/0009-random-tokens-in-the-database.md)), uploads, purchases and finished runs.
 
-The packages for accounts import in one direction: `app/api` → `app/auth` → `app/db`. A new route that needs login takes the parameter `user: CurrentUser`. Every query that reads runs needs the user ID. The one exception is `leaderboard()` in `app/db/runs.py`, which reads the best run of each player and selects no path and no run ID.
+The packages for accounts import in one direction: `app/api` → `app/auth` → `app/db`. A new route that needs login takes the parameter `user: CurrentUser`, and one that needs the database takes `session: DbSession`. A route never opens its own session, because that would skip the limit. Every query that reads runs needs the user ID. The one exception is `leaderboard()` in `app/db/runs.py`, which reads the best run of each player and selects no path and no run ID.
 
 Medals are not stored. `app/api/medals.py` turns the user's saved runs into plain values, and `standings()` in `app/game/medals.py` works out from them how far each medal is and which run earned it first. The profile, the result of a finished run and the leaderboard use it, each with one query of the runs of the user who asks. `app/api/medals.py` is also the only place that names a medal for a player, so the secret one stays "???" for a user who has not earned it.
 
@@ -91,7 +97,7 @@ A purchase is one transaction in `buy()` in `app/api/shop.py` ([ADR 0011](adr/00
 
 The first step must stay before the reads. Otherwise two purchases at the same moment both see the old balance.
 
-An uploaded picture is the raw body of its request. `upload_body()` in `app/api/pictures.py` stops reading at 300 KB, before the login check takes a database connection. `find_upload()` in `app/db/profiles.py`, for the public address of the picture, is the only query that loads the content.
+An uploaded picture is the raw body of its request. `BodyLimit` has already checked its size when the route starts, and `image_type()` in `app/api/pictures.py` finds its type from the first bytes. `find_upload()` in `app/db/profiles.py`, for the public address of the picture, is the only query that loads the content.
 
 ## Import rules
 
@@ -107,6 +113,8 @@ By convention, not tested: import from a package, not its files.
 ## Database
 
 `DATABASE_URL` selects the database. If it is empty, the app uses a local SQLite file, `incident_command.db`. Migration `0001` creates `users` and `runs`, `0002` creates `tokens`, `0003` adds `story_id` to `runs`, `0004` adds `medal` and `picture` to `users` and creates `uploads`, and `0005` adds `frame` to `users` and creates `purchases`. `0003` stops, with nothing changed, if there are offline runs without a story: the app never wrote any, so they must be deleted by hand.
+
+The pool in `app/db/engine.py` has at most 15 connections (`MAX_CONNECTIONS`): 5 stay open, and 10 more are opened when needed. The number of database places is the same constant, so a request with a place never waits for a connection.
 
 A connection to Postgres is given up after 10 seconds, before the browser gives up at 15.
 

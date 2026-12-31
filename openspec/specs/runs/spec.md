@@ -128,7 +128,7 @@ The system SHALL save a finished run before it answers the third choice, and SHA
 - **THEN** the answer comes at once and shows Turn 3, not a finished run
 
 ### Requirement: The saved record decides
-Once a run has a record, the system SHALL never change it or add another one for that run. If the server had not noticed that the save worked, the same choice sent again SHALL return the saved result, and another choice SHALL be rejected because the run is finished. Reading the run SHALL show the saved result.
+Once a run has a record, the system SHALL never change it or add another one for that run. If the server had not noticed that the save worked, the same choice sent again SHALL return the saved result, and another choice SHALL be rejected because the run is finished. Reading the run SHALL show the saved result. This SHALL also hold when two saves of one run reach the database at the same moment, on Postgres and on SQLite.
 
 #### Scenario: Reply is lost
 - **WHEN** Dana's third choice C is saved, but the reply never reaches the browser, and Dana presses "Try again"
@@ -147,6 +147,11 @@ Once a run has a record, the system SHALL never change it or add another one for
 #### Scenario: Reading after an unnoticed save
 - **WHEN** the record of path A, A, C exists, the server still has the run at Turn 3, and Dana reads the run
 - **THEN** the answer is the finished run with path A, A, C
+
+#### Scenario: Two saves at the same moment
+- **WHEN** path A, A, C and path A, A, B of the same run are written to the database at the same moment
+- **THEN** there is one record, with one of the two paths
+- **AND** both saves report the path of that record
 
 ### Requirement: Slow save affects only its own run
 While the system saves one run, other runs SHALL stay playable: starting, reading and choosing in another run SHALL NOT wait for that save.

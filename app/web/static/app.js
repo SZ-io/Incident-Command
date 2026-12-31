@@ -25,6 +25,7 @@ const ONE_RUN = /^#my-runs\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i;
 const LOGIN_ENDED = "Your login has ended. Log in again to continue.";
 const LOGGED_OUT = "You are logged out.";
 const NOT_ACCEPTED = "The server did not accept this picture. Choose another one.";
+const TOO_LARGE = "This picture is too large. Choose a smaller one.";
 
 const game = document.getElementById("game");
 const status = document.getElementById("status");
@@ -231,7 +232,8 @@ async function changeProfile(send, keep, spoken) {
     show(screens.profile(profile, { keep }), { spoken: spoken(profile) });
   } catch (error) {
     if (error.status === 409) await openProfile(); // it changed in another tab
-    else if (error.status === 413 || error.status === 415) await openProfile(NOT_ACCEPTED);
+    else if (error.status === 413) await openProfile(TOO_LARGE);
+    else if (error.status === 415) await openProfile(NOT_ACCEPTED);
     else showPageError(error, "profile");
   }
 }
@@ -384,7 +386,8 @@ function brokenRules(mode, username, password) {
 
 /** What to show for a failed request of the login screen. */
 function refusal(mode, code) {
-  if (mode === "login" && code === 401) {
+  // 413: no real password is that long.
+  if (mode === "login" && (code === 401 || code === 413)) {
     return { general: "Wrong username or password.", focus: "password" };
   }
   if (mode === "register" && code === 409) {

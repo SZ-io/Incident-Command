@@ -1,6 +1,6 @@
 """Accounts, tokens and who may play a run (accounts and runs specs).
 
-These tests use the real path: a migrated SQLite file and real tokens.
+These tests use the real path: a migrated database and real tokens.
 """
 
 from collections.abc import Iterator
@@ -21,13 +21,14 @@ from helpers import (
     new_login,
     register,
 )
-from sqlalchemy import select, text
-from sqlalchemy.exc import OperationalError
+from sqlalchemy import select
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
+from sqlalchemy.schema import DropTable
 
 from app import auth
 from app.auth import passwords
-from app.db import Token, User
+from app.db import Base, Token, User
 from app.main import app
 
 STORY_ID = "cicd-token-leak"
@@ -88,9 +89,10 @@ def test_check_1_register_and_duplicate(client):
 
 def test_a_failing_registration_logs_no_name_and_no_hash(database, caplog):
     with database.begin() as connection:
-        connection.execute(text("DROP TABLE tokens"))
-        connection.execute(text("DROP TABLE users"))
-    with TestClient(app) as client, pytest.raises(OperationalError) as caught:
+        for table in reversed(Base.metadata.sorted_tables):
+            connection.execute(DropTable(table))
+    # A missing table is another type of error on Postgres.
+    with TestClient(app) as client, pytest.raises(DBAPIError) as caught:
         register(client)
     # The server writes this error, with its causes, to the log.
     log = "".join(format_exception(caught.value)) + caplog.text
@@ -213,7 +215,7 @@ class CountingHasher:
         ("Da\0na", PASSWORD),
         ("Dana\n", PASSWORD),
         ("Dana", "short"),
-        ("Dana", "a" * 100_000),
+        ("Dana", "a" * 10_000),
     ],
 )
 def test_unknown_username_looks_like_a_wrong_password(

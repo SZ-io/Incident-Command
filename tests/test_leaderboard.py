@@ -1,6 +1,6 @@
 """GET /api/leaderboard (runs spec). The order of equal scores is in test_db.py.
 
-These tests use a migrated SQLite file and real tokens.
+These tests use a migrated database and real tokens.
 """
 
 import json

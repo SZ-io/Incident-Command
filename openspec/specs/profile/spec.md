@@ -219,7 +219,7 @@ The browser SHALL accept a PNG, JPEG or WebP file of up to 10 MB (10,485,760 byt
 - **THEN** "This picture can't be read. Choose another one." is shown, and nothing is uploaded
 
 ### Requirement: Checking an upload on the server
-The server SHALL accept an uploaded picture only if it is at most 300 KB (307,200 bytes) and its first bytes are those of a PNG, JPEG or WebP file, whatever type the request claims. It SHALL NOT check what the picture shows. A rejected upload SHALL leave the user's picture unchanged.
+The server SHALL accept an uploaded picture only if it is at most 300 KB (307,200 bytes) and its first bytes are those of a PNG, JPEG or WebP file, whatever type the request claims. It SHALL NOT check what the picture shows. The size SHALL be checked before the login. A rejected upload SHALL leave the user's picture unchanged, and the profile page SHALL say why it was rejected.
 
 #### Scenario: Size border
 - **WHEN** Dana sends a JPEG of 307,201 bytes, and then one of 307,200 bytes
@@ -238,8 +238,16 @@ The server SHALL accept an uploaded picture only if it is at most 300 KB (307,20
 - **THEN** it is rejected as an unsupported type
 
 #### Scenario: Upload without login
-- **WHEN** a visitor who is not logged in sends a picture of any size
-- **THEN** the request is rejected as not logged in
+- **WHEN** a visitor who is not logged in sends a picture of 307,200 bytes, and then one of 307,201 bytes
+- **THEN** the first is rejected as not logged in, and the second as too large
+
+#### Scenario: Message for a picture that is too large
+- **WHEN** the server rejects Dana's upload as too large
+- **THEN** the profile page shows "This picture is too large. Choose a smaller one." and the old picture
+
+#### Scenario: Message for another file
+- **WHEN** the server rejects Dana's upload as an unsupported type
+- **THEN** the profile page shows "The server did not accept this picture. Choose another one." and the old picture
 
 ### Requirement: Replacing and removing an upload
 Each user SHALL have at most one uploaded picture. An accepted upload SHALL replace the last one and become the user's picture at once. Choosing another picture SHALL keep the upload. Removing the upload SHALL delete it, and if it was the user's picture, the user SHALL have none. An uploaded picture SHALL survive a server restart.

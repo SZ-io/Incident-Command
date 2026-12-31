@@ -24,10 +24,15 @@ API keys and database URLs are never committed. They are kept in environment var
 
 ## Server load
 
-Two known limits, to be fixed before the deployment (#30):
+- **Many requests at once:** at most 15 requests use the database at the same time. Others wait up to 5 seconds and then get 503. The page and `GET /health` need no place, so they always answer ([ADR 0012](docs/adr/0012-limits-on-requests.md)).
+- **Clients that never read their answer** hold no database connection, because it is given back before the answer is sent.
+- **Large requests:** a body can have at most 16 KB, or 300 KB for a picture upload. A larger one gets 413 before the login check, also if it declares no length or a false one. The answer never repeats what was sent.
 
-- **Many requests at once:** about 70 requests at the same moment, with a slow database, stop the whole server for 30 seconds. They hold a database connection while they wait for a thread.
-- **Large request bodies:** the server reads a whole JSON body into memory, also without a login. A body of 300 MB raised the memory from 116 MB to 1.37 GB.
+Known limits, looked at again before the deployment (#31):
+
+- **Very many connections at once:** each can hold up to 300 KB of an upload. About 1,000 of them could fill the 512 MB of Render's free plan.
+- **Clients that send very slowly** hold a connection and up to 300 KB of memory, but no thread and no database place.
+- **Many logins at once:** a login keeps its database place while its password is hashed, at most 4 at a time. On a slow processor, others can then get 503.
 
 ## Store
 
@@ -40,7 +45,7 @@ Two known limits, to be fixed before the deployment (#30):
 ## Uploaded pictures
 
 - **Public address:** an uploaded picture is served without a login, at a random address that cannot be guessed ([ADR 0010](docs/adr/0010-public-addresses-for-uploaded-pictures.md)). Anyone who has the address can open it until the picture is replaced or removed. The leaderboard gives the addresses of its players to every logged-in user.
-- **What the server checks:** the size, at most 300 KB, and the first bytes, which must be those of a PNG, JPEG or WebP file. The type that the request claims is not used. The picture is served with the recognized type and `nosniff`, so a false picture cannot run as a page or a script.
+- **What the server checks:** the size, at most 300 KB, before the login, and then the first bytes, which must be those of a PNG, JPEG or WebP file. The type that the request claims is not used. The picture is served with the recognized type and `nosniff`, so a false picture cannot run as a page or a script.
 - **What the browser removes:** it draws the picture again before the upload, so notes in a photo, such as its location, are not sent. A program that calls the API directly can skip this.
 - **After logout** the browser keeps no copy, because the answer says `no-store`.
 - **Known limit: nobody checks what a picture shows.** To take one down, run this on the database. The page then shows the first letter of the username:

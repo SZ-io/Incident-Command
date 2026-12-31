@@ -1,6 +1,6 @@
 # How it works
 
-This page covers the parts that exist so far: the turn validator, the scoring, the offline stories, accounts, the game API, medals, the profile, points and the store, and the browser screens.
+This page covers the parts that exist so far: the turn validator, the scoring, the offline stories, accounts, the limits on requests, the game API, medals, the profile, points and the store, and the browser screens.
 
 ## Turn validator
 
@@ -177,6 +177,25 @@ The token goes in a header: `Authorization: Bearer <token>`.
 | 9 | Dana | Reads R | 200, still at turn 1 |
 | 10 | Dana | Logs out, then reads R | 204, then 401 `not logged in` |
 
+## Limits on requests
+
+These hold for every route, before anything else is checked:
+
+| Limit | Value | Answer |
+|---|---|---|
+| Body of a request | 16 KB (16,384 bytes) | 413 `the request is larger than 16 KB` |
+| Body of a picture upload | 300 KB (307,200 bytes) | 413 `the picture is larger than 300 KB` |
+| Requests that use the database at once | 15. Others wait up to 5 seconds | 503 `the server is busy`, with the header `Retry-After: 5` |
+
+Both answers mean that nothing was changed. The page, its files, the story list and `GET /health` do not use the database, so they answer also when all 15 places are taken.
+
+A request is checked in this order: its size, valid JSON, a free database place, the login, and then the run ID and the fields. The size comes first, so a huge request is refused without a login.
+
+- **Too large:** someone sends a login with a password of 20,000 characters. The answer is 413 `the request is larger than 16 KB`, and the login screen shows "Wrong username or password."
+- **Busy:** 70 players open the store at the same moment. If each query takes 0.1 seconds, all of them get it within about 2 seconds. If each takes 0.5 seconds, 45 get it and 25 get 503 after about 5 seconds.
+
+The reasons are in [ADR 0012](adr/0012-limits-on-requests.md).
+
 ## Game API
 
 The API lets a logged-in player play an offline story from start to end. It has six routes. The story list is public, and the other five need a token:
@@ -258,10 +277,11 @@ A rejected request never changes a run. These are the answers of the account rou
 | 401 | The token is missing, unknown, expired or logged out. On login: the username or password is wrong |
 | 404 | The story does not exist, or the user has no run with this ID |
 | 409 | The username is taken. For a choice: the choice is not for the current turn, or the run is finished. A choice sent twice also gets this the second time |
+| 413 | The request is [too large](#limits-on-requests) |
 | 422 | The username or password breaks the rules at registration, the option is not A, B or C, the turn is not 1, 2 or 3, the run ID is malformed, or a field is missing or unexpected |
-| 503 | The third choice could not be saved. The run is still at turn 3, so the player can choose again |
+| 503 | The third choice could not be saved: the run is still at turn 3, so the player can choose again. Or the [server is busy](#limits-on-requests), and nothing was changed |
 
-The login is checked before the run ID and the fields. The one exception is a body that is not valid JSON: it gets 422 even without a token.
+The login is checked before the run ID and the fields. Two things come before it: a body that is too large gets 413, and one that is not valid JSON gets 422, both even without a token.
 
 A 422 answer lists each problem with `type`, `loc` (where) and `msg`. It never repeats the value that was sent, because that could be a password.
 
@@ -339,13 +359,15 @@ A rejected request changes nothing:
 
 | Status | `detail` | Reason |
 |---|---|---|
-| 401 | `not logged in` | As for the other routes. It comes before the checks of an upload |
+| 401 | `not logged in` | As for the other routes. It comes before the check of an upload's type, but after its size |
 | 404 | `picture not found` | No upload has this address, or not any more |
 | 409 | `you have not earned this medal` | Also for a medal that does not exist, so the answer gives nothing away |
 | 409 | `you cannot choose this picture` | The picture does not exist, was not bought or is a locked secret, or there is no upload |
-| 413 | `the picture is larger than 300 KB` | The server stops reading there |
+| 413 | `the picture is larger than 300 KB` | Also without a login. The server stops reading there |
+| 413 | `the request is larger than 16 KB` | For every route but the upload |
 | 415 | `the picture must be PNG, JPEG or WebP` | Also for an empty upload |
 | 422 | A list, as above | The field is missing, has another type, or there is an extra field |
+| 503 | `the server is busy` | No [database place](#limits-on-requests) got free within 5 seconds |
 
 ## Points and the store
 
@@ -418,7 +440,9 @@ A rejected request changes nothing:
 | 409 | `not enough points` | |
 | 409 | `you cannot choose this picture` | It does not exist, was not bought or is a locked secret |
 | 409 | `you cannot use this frame` | The same for frames |
+| 413 | `the request is larger than 16 KB` | |
 | 422 | A list, as above | A field is missing, has another type, or there is an extra field, such as a price |
+| 503 | `the server is busy` | No [database place](#limits-on-requests) got free within 5 seconds. Nothing was bought |
 | 503 | `could not save the purchase` | The database had a problem. The store shows whether the item was bought |
 
 Example: Dana finished one run with 90 points.
@@ -458,11 +482,11 @@ The page opens on "Log in". It has two tabs, "Log in" and "Create account". Chan
 |---|---|
 | "Use 3-20 characters: A-Z, a-z, 0-9 and _." or "Use 8-64 characters." | Registration: the field breaks a rule. Nothing was sent |
 | "Enter your username." or "Enter your password." | Log in: the field is empty. Nothing was sent |
-| "Wrong username or password." | The login was refused. The message never says which part was wrong |
+| "Wrong username or password." | The login was refused, also because it was too large. The message never says which part was wrong |
 | "This username is taken. Choose another, or log in if it is yours." | Someone has this name, in any letter case |
 | "The server did not accept this username or password. Check the rules." | The server found a broken rule that the browser did not |
 | "Can't reach the server. Try again." | No answer within 15 seconds. A registration adds "Your account may already exist." |
-| "The server had a problem. Try again." | Any other answer, for example when the database was not migrated |
+| "The server had a problem. Try again." | Any other answer, for example when the server is busy or the database was not migrated |
 | "Your account was created. Log in to continue." | The registration worked, but the login after it did not. Both fields are filled in |
 
 ### Menu and logging out
@@ -565,7 +589,8 @@ The profile shows the picture in its frame, the username, the displayed medal, t
 | "Choose a PNG, JPEG or WebP picture." | Another kind of file. Nothing was sent |
 | "This file is larger than 10 MB. Choose a smaller one." | Nothing was sent |
 | "This picture can't be read. Choose another one." | The file is damaged, or only its name says that it is a picture. Nothing was sent |
-| "The server did not accept this picture. Choose another one." | The server found the picture too large or of another type |
+| "The server did not accept this picture. Choose another one." | The server found another type of file |
+| "This picture is too large. Choose a smaller one." | The server found the picture larger than 300 KB. The page makes every picture smaller first, so this should hardly ever be seen |
 | "Can't reach the server." | "Try again" loads the profile as it is now, and does not repeat the change |
 
 If a choice is no longer possible, for example because the upload was removed in another tab, the page shows the profile as it is now.
@@ -624,8 +649,8 @@ While the player is logged in, a refresh in the same browser tab brings back the
 | "That choice was already counted." | The run moved on, for example in another tab. The screen shows the run as it is now |
 | "This run is no longer available" | The server no longer has the run in progress, usually after a restart. The player can start again or choose a story |
 | "This run is not available." | The address of a saved run that does not exist, is not finished or belongs to another user |
-| "Can't reach the server." | A request failed or got no answer within 15 seconds. "Try again" loads the page of the address again, and never sends a choice twice |
-| "Can't reach the server. Your choice may not have been counted." | A choice failed or got no answer, for example because the run could not be saved. "Try again" shows the run as it is now |
+| "Can't reach the server." | A request failed, the server was busy, or there was no answer within 15 seconds. "Try again" loads the page of the address again, and never sends a choice twice |
+| "Can't reach the server. Your choice may not have been counted." | A choice failed or got no answer, for example because the server was busy or the run could not be saved. "Try again" shows the run as it is now |
 
 ## Where it is
 
@@ -636,6 +661,7 @@ While the player is logged in, a refresh in the same browser tab brings back the
 | Rules of a run | `app/game/run.py` | `tests/test_run.py` | `openspec/specs/game/spec.md` |
 | Offline stories | `app/stories/loader.py`, `app/stories/cicd-token-leak.json` | `tests/test_stories.py` | `openspec/specs/validation/spec.md` |
 | Accounts | `app/auth`, `app/api/accounts.py`, `app/api/errors.py`, `app/db/accounts.py` | `tests/test_auth.py` | `openspec/specs/accounts/spec.md` |
+| Limits on requests | `app/api/limits.py`, `app/db/engine.py` | `tests/test_limits.py` | `openspec/specs/server-limits/spec.md` |
 | Game API | `app/api/routes.py`, `app/api/schemas.py`, `app/api/store.py` | `tests/test_api.py`; who may play: `tests/test_auth.py` | `openspec/specs/game/spec.md`, `openspec/specs/runs/spec.md` |
 | Saved runs | `app/api/saved.py`, `app/db/runs.py` | `tests/test_saved_runs.py`, `tests/test_db.py` | `openspec/specs/runs/spec.md`, `openspec/specs/game/spec.md` |
 | Leaderboard | `app/api/routes.py`, `app/api/saved.py`, `app/db/runs.py` | `tests/test_leaderboard.py`, `tests/test_db.py` | `openspec/specs/runs/spec.md` |

@@ -9,7 +9,8 @@ from uuid import uuid4
 
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import URL, make_url, select
+from sqlalchemy.exc import ArgumentError
 
 from app.db import Run, Session, User
 from app.game import rank
@@ -74,6 +75,23 @@ def at_the_same_moment(*actions: Callable[[], object]) -> list[object]:
 
     with ThreadPoolExecutor(len(actions)) as pool:
         return list(pool.map(start, actions))
+
+
+def postgres_server(url: str) -> URL:
+    """The test server of TEST_POSTGRES_URL. ValueError if it may be a real one."""
+    try:
+        server = make_url(url)
+    except (ArgumentError, ValueError):  # ValueError: a bad port, and it quotes it
+        raise ValueError("not a database address") from None
+    if (
+        server.get_backend_name() != "postgresql"
+        or server.host not in {"localhost", "127.0.0.1"}
+        or server.port is None
+        or server.database != "ic_test"
+        or server.query  # "?host=" would win over the host
+    ):
+        raise ValueError("not a local test database")
+    return server.set(drivername="postgresql+psycopg")
 
 
 def register(client: TestClient, username: str = "Dana", password: str = PASSWORD):

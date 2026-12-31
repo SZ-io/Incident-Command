@@ -12,10 +12,12 @@ from app.stories import load_stories
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.stories = load_stories()  # a bad story stops the app here
     app.state.runs = api.RunStore()
+    app.state.database_places = api.database_places()
     yield
 
 
 app = FastAPI(title="Incident-Command", lifespan=lifespan)
+app.add_middleware(api.BodyLimit)
 app.add_exception_handler(RequestValidationError, api.invalid_request)
 app.include_router(api.accounts_router)
 app.include_router(api.router)

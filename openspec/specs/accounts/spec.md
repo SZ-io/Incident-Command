@@ -185,6 +185,10 @@ The login screen SHALL show a message for every failed attempt and SHALL keep wh
 - **WHEN** the server answers a login or a registration with an internal error
 - **THEN** "The server had a problem. Try again." is shown
 
+#### Scenario: Login that is too large
+- **WHEN** someone logs in as `Dana` with a password of 20,000 characters, which the server answers with 413
+- **THEN** "Wrong username or password." is shown
+
 ### Requirement: Password entry
 The login screen SHALL let password managers save and fill the username and password, SHALL let the player show the password, and SHALL accept Enter in either field. The browser SHALL never put the password in the page's address or keep it after the player is logged in.
 

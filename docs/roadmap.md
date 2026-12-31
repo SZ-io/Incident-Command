@@ -8,9 +8,9 @@ Milestones and issues from GitHub, as of 2026-12-31. GitHub is the source; every
 | M1 Offline game | A complete offline game in the browser, without AI. Login and saving come in M2. | Done, 10 of 10 issues closed |
 | M2 Accounts and data | Login, saved runs, My runs, the leaderboard, medals with a profile, and a store, then review 1. | Done, 7 of 7 issues closed |
 | M3 Live AI | AI-written turns and debrief with retry, prefetch, limits and key safety, then review 2. | In progress, 1 of 9 issues closed |
-| M4 Finish | Remaining fixes, deployment, docs and demo. | Not started, 0 of 5 issues closed |
+| M4 Finish | Remaining fixes, deployment, docs and demo. | Started: the first part of #30. 0 of 5 issues closed |
 
-**Order of work from here:** the review 1 fixes of #30, #21 to #27, #29, and then the rest of M4.
+**Order of work from here:** #21 to #27, #29, and then the rest of M4.
 
 ## M0 Setup
 
@@ -66,7 +66,7 @@ Milestones and issues from GitHub, as of 2026-12-31. GitHub is the source; every
 
 | Issue | Title | Status |
 |---|---|---|
-| [#30](https://github.com/SZ-io/Incident-Command/issues/30) | Fix review findings. From review 1: limit the requests at once, refuse large request bodies, and run the database tests on Postgres in CI ([details](verification/M2-accounts-and-data.md#open)) | Open |
+| [#30](https://github.com/SZ-io/Incident-Command/issues/30) | Fix review findings. The first part, the three open findings of review 1, is done: a limit on requests at once, a limit on request bodies, and the database tests on Postgres in CI ([ADR 0012](adr/0012-limits-on-requests.md)). The findings of review 2 are still to come | Open, first part done |
 | [#31](https://github.com/SZ-io/Incident-Command/issues/31) | Deploy and auto-deploy | Open |
 | [#32](https://github.com/SZ-io/Incident-Command/issues/32) | README and docs | Open |
 | [#33](https://github.com/SZ-io/Incident-Command/issues/33) | Demo | Open |

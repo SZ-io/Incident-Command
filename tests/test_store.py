@@ -1,7 +1,7 @@
 """Purchases, the store routes, and points, secrets and frames in other answers
 (store, profile, runs and game specs). The rules are in test_points.py and test_items.py.
 
-These tests use a migrated SQLite file and real tokens.
+These tests use a migrated database and real tokens.
 """
 
 import json
