@@ -120,9 +120,9 @@ def finished(database, username: str, score: int, minutes: int = 0, **changes) -
         return str(run.id)
 
 
-def play(client, headers, path: str) -> dict:
+def play(client, headers, path: str, story_id: str = STORY_ID) -> dict:
     """The last answer of a new run with these choices."""
-    response = client.post("/api/runs", json={"story_id": STORY_ID}, headers=headers)
+    response = client.post("/api/runs", json={"story_id": story_id}, headers=headers)
     url = f"/api/runs/{response.json()['id']}/choices"
     for turn, option in enumerate(path, start=1):
         body = {"turn": turn, "option": option}

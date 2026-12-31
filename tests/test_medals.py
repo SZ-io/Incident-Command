@@ -5,7 +5,16 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from app.game import MEDALS, FinishedRun, Meters, Run, rank, score, standings
+from app.game import (
+    CASEBOOK_STORIES,
+    MEDALS,
+    FinishedRun,
+    Meters,
+    Run,
+    rank,
+    score,
+    standings,
+)
 from app.stories import Story, load_stories
 
 STORIES = load_stories()
@@ -54,6 +63,7 @@ def test_medals_have_their_own_ids_and_a_secret_id_gives_nothing_away():
         "Locked down",
         "Rapid response",
         "Explorer",
+        "Casebook",
         "You're fired",
     ]
     assert len({medal.id for medal in MEDALS}) == len(MEDALS)
@@ -105,10 +115,10 @@ def test_several_medals_in_one_run_of_the_real_story():
 
 
 @pytest.mark.parametrize("story", STORIES.values(), ids=STORIES)
-def test_every_medal_can_be_earned_in_each_stored_story(story):
+def test_every_medal_but_casebook_can_be_earned_in_each_stored_story(story):
     assert earned(*(played(path, story) for path in PATHS)) == {
         medal.id for medal in MEDALS
-    }
+    } - {"stories"}
 
 
 def test_explorer_is_earned_by_the_tenth_path():
@@ -130,9 +140,39 @@ def test_explorer_counts_the_same_letters_in_two_stories_twice():
     assert standings(runs)["explorer"].done == 2
 
 
-def test_live_run_counts_for_every_medal_except_explorer():
+def test_the_stories_of_casebook_are_stored():
+    assert len(set(CASEBOOK_STORIES)) == 3
+    assert set(CASEBOOK_STORIES) <= set(STORIES)
+
+
+def test_casebook_is_earned_by_the_third_story():
+    runs = [make_run(story_id=story) for story in CASEBOOK_STORIES]
+    runs.append(make_run(story_id="fourth-story"))  # added later: changes nothing
+    two, three, four = (standings(runs[:n])["stories"] for n in (2, 3, 4))
+    assert (two.done, two.run_id) == (2, None)
+    assert (three.done, three.run_id) == (3, runs[2].id)
+    assert four == three
+
+
+@pytest.mark.parametrize(
+    "third",
+    [
+        make_run("ABB", story_id=CASEBOOK_STORIES[0]),
+        make_run(story_id=None),
+        make_run(story_id="unknown-story"),
+    ],
+    ids=["repeated story", "live run", "unknown story"],
+)
+def test_runs_that_do_not_count_for_casebook(third):
+    runs = [make_run(story_id=story) for story in CASEBOOK_STORIES[:2]]
+    standing = standings([*runs, third])["stories"]
+    assert (standing.done, standing.run_id) == (2, None)
+
+
+def test_live_run_counts_for_every_medal_except_explorer_and_casebook():
     result = standings([make_run(points=90, story_id=None)])
     assert result["explorer"].done == 0
+    assert result["stories"].done == 0
     assert result["good"].run_id
     assert result["perfect"].run_id
 

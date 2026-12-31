@@ -39,6 +39,7 @@ ORDER = [
     "Locked down",
     "Rapid response",
     "Explorer",
+    "Casebook",
 ]
 NOT_LOGGED_IN = (401, {"detail": "not logged in"})
 NOT_EARNED = (409, {"detail": "you have not earned this medal"})
@@ -51,6 +52,7 @@ FIRST = {"id": "first", "name": "First response", "url": "/static/medals/first.s
 GOOD = {"id": "good", "name": "Good call", "url": "/static/medals/good.svg"}
 ONLINE = {"id": "uptime", "name": "Always online", "url": "/static/medals/uptime.svg"}
 FIRED = {"id": "secret", "name": "You're fired", "url": "/static/medals/secret.svg"}
+CASEBOOK = {"id": "stories", "name": "Casebook", "url": "/static/medals/stories.svg"}
 HIDDEN = {"id": "hidden", "name": "???", "url": "/static/medals/hidden.svg"}
 ROBOT = {"id": "robot", "name": "Robot", "url": "/static/pictures/robot.svg"}
 
@@ -159,10 +161,12 @@ def test_dana_after_one_run(client, dana):
         "earned": True,
         "progress": None,
     }
-    speed, explorer, secret = view["medals"][6:]
+    speed, explorer, casebook, secret = view["medals"][6:]
     assert (speed["name"], speed["progress"]) == ("Rapid response", None)
     assert explorer["rule"] == "Finish 10 different paths"
     assert explorer["progress"] == {"done": 1, "goal": 10}
+    assert casebook["rule"] == "Finish all three offline stories"
+    assert casebook["progress"] == {"done": 1, "goal": 3}
     assert secret == {
         **HIDDEN,
         "rule": "A secret. Find it yourself.",
@@ -204,6 +208,35 @@ def test_explorer_with_nine_and_ten_paths_from_before_the_medals(
     finished(database, "Dana", 60, path="BAA", story_id="removed-story")
     explorer = profile(client, dana)["medals"][7]
     assert (explorer["earned"], explorer["progress"]) == (True, None)
+
+
+def test_casebook_place_and_progress(client, dana, database):
+    finished(database, "Dana", 60, 1)
+    finished(database, "Dana", 60, 2, path="ABB")  # the same story again
+    finished(database, "Dana", 60, 3, story_id="mailbox-takeover")
+    finished(database, "Dana", 60, 4, story_id=None, mode="live")
+    medals = profile(client, dana)["medals"]
+    assert len(medals) == 10
+    assert [medal["name"] for medal in medals[7:]] == ["Explorer", "Casebook", "???"]
+    assert not medals[8]["earned"]
+    assert medals[8]["progress"] == {"done": 2, "goal": 3}
+
+
+def test_casebook_is_earned_by_the_third_story_after_old_runs(client, dana, database):
+    finished(database, "Dana", 60)
+    finished(database, "Dana", 60, 1, story_id="mailbox-takeover")
+    run = play(client, dana, "BBA", "ransomware-clinic")
+    assert run["result"]["rank"] == "C"
+    assert CASEBOOK in run["result"]["medals"]
+    assert profile(client, dana)["medals"][8] == {
+        **CASEBOOK,
+        "rule": "Finish all three offline stories",
+        "earned": True,
+        "progress": None,
+    }
+    # Only that run earned it.
+    again = play(client, dana, "CAB", "ransomware-clinic")
+    assert CASEBOOK not in again["result"]["medals"]
 
 
 def test_a_run_in_progress_and_another_users_runs_earn_nothing(client, dana, omer):

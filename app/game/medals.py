@@ -36,6 +36,9 @@ class Standing:
     run_id: UUID | None  # the run that earned the medal, or None
 
 
+# Written out on purpose: a story added later must not change the rule of Casebook.
+CASEBOOK_STORIES = ("cicd-token-leak", "mailbox-takeover", "ransomware-clinic")
+
 # In the order of the profile page. A new medal is one entry here, and its drawing.
 MEDALS = (
     Medal("first", "First response", "Finish your first run", lambda run: True),
@@ -78,6 +81,13 @@ MEDALS = (
         "Finish 10 different paths",
         lambda run: run.story_id and (run.story_id, run.path),
         goal=10,
+    ),
+    Medal(
+        "stories",
+        "Casebook",
+        "Finish all three offline stories",
+        lambda run: run.story_id in CASEBOOK_STORIES and run.story_id,
+        goal=len(CASEBOOK_STORIES),
     ),
     Medal(
         "secret",

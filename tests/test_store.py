@@ -124,7 +124,7 @@ def unlock_picture(database, username: str) -> None:
 
 
 def unlock_frame(database, username: str) -> None:
-    """Nine medals, with rank C only once."""
+    """The nine original medals, with rank C only once."""
     for number, path in enumerate(
         ["AAA", "AAB", "AAC", "ABA", "ABB", "ABC", "ACA", "ACB", "ACC"]
     ):
@@ -454,7 +454,7 @@ def test_using_the_secrets_costs_nothing(client, dana, database):
         "kind": "frame",
         **LEGEND,
         "url": None,
-        "rule": "Earn all nine medals",
+        "rule": "Earn the nine original medals",
         "used": True,
     }
     assert login(client).json()["picture"] == BOSS
