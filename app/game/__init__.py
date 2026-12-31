@@ -1,7 +1,7 @@
 from .items import ITEMS, LEGEND_MEDALS, SECRETS, Item, Kind, Secret, unlocks
 from .medals import CASEBOOK_STORIES, MEDALS, FinishedRun, Medal, Standing, standings
 from .points import run_points
-from .run import ChoiceRejected, Run
+from .run import TURNS, ChoiceRejected, Run
 from .scoring import RANK_CAPS, START, Meters, apply_effects, rank, rank_note, score
 from .turn import Effects, Option, Turn
 from .validator import (
@@ -36,6 +36,7 @@ __all__ = [
     "RULES",
     "SECRETS",
     "START",
+    "TURNS",
     "WORD_LIMITS",
     "ChoiceRejected",
     "Effects",

@@ -5,10 +5,12 @@ A pure function: the same input gives the same prompt. No player text goes into 
 
 import json
 import random
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
 from itertools import product
+from typing import NamedTuple
 
 from app.game import (
     ADDRESSES,
@@ -18,6 +20,7 @@ from app.game import (
     MAX_LENGTHS,
     MIN_DIFFERENCE,
     MITRE_TECHNIQUES,
+    TURNS,
     WORD_LIMITS,
     Meters,
     RuleError,
@@ -70,17 +73,17 @@ INCIDENTS = (
     (
         "CI/CD pipeline",
         "T1195",
-        "an update from a supplier brought hidden code into a build",
+        "an update from a supplier brought hidden code into the new version of the app",
     ),
     (
         "CI/CD pipeline",
         "T1496",
-        "the build servers are busy all night with work nobody started",
+        "the build servers, which make new versions of the app, are busy with work nobody started",
     ),
     (
         "Kubernetes cluster",
         "T1496",
-        "containers that nobody started use most of the computing power",
+        "pods (small running programs) that nobody started use most of the computing power",
     ),
     (
         "Kubernetes cluster",
@@ -102,7 +105,7 @@ INCIDENTS = (
     (
         "employee identity/SSO",
         "T1566",
-        "several employees typed their password on a false login page",
+        "a false message asks employees to approve a login they did not start",
     ),
     (
         "employee identity/SSO",
@@ -126,7 +129,115 @@ SOUND = tuple(
     "".join(letters) for letters in product("ABC", repeat=3) if len(set(letters)) > 1
 )
 
-EXAMPLE_STORY, EXAMPLE_PATH = "ransomware-clinic", "C"
+
+class Mistake(NamedTuple):
+    """The idea of a mistake, with its good reason and not its flaw, because the AI likes
+    to copy these words into the option.
+    """
+
+    family: str  # at most one of a family in a run
+    idea: str
+    gain: str  # the meter that it improves, or the AI often lets it improve none
+    techniques: tuple[str, ...] = tuple(MITRE_TECHNIQUES)  # the incidents that it fits
+
+
+MISTAKES = (
+    Mistake("rebuild", "shut down every system at once, to be safe", "speed"),
+    Mistake(
+        "rebuild",
+        "wipe the affected systems and rebuild them, to be sure that they are clean",
+        "speed",
+        ("T1190", "T1195", "T1486", "T1496"),
+    ),
+    Mistake(
+        "rebuild",
+        "go back to last night's copy, to have a state that worked",
+        "speed",
+        ("T1190", "T1195", "T1486"),
+    ),
+    Mistake("wait", "only watch for now, to learn more", "evidence"),
+    Mistake(
+        "wait", "leave it to the morning team, so that the work can go on", "uptime"
+    ),
+    Mistake(
+        "wait",
+        "hand it to the supplier, who knows the system better",
+        "uptime",
+        ("T1190", "T1195", "T1486", "T1496"),
+    ),
+    Mistake(
+        "narrow",
+        "block the one address that the logs show, because it is quick",
+        "speed",
+    ),
+    Mistake(
+        "delete", "delete what looks suspicious at once, so that it is gone", "speed"
+    ),
+    Mistake(
+        "tell", "tell customers or the press right now, to be open with them", "speed"
+    ),
+    Mistake(
+        "move",
+        "move the daily work to another server or tool, so that it goes on",
+        "uptime",
+    ),
+    Mistake("pay", "pay the money, to get the data back quickly", "uptime", ("T1486",)),
+    Mistake("talk", "write to the criminals, to win time", "uptime", ("T1486",)),
+    Mistake(
+        "tool", "try an unlocking tool found on the internet", "uptime", ("T1486",)
+    ),
+    Mistake(
+        "power",
+        "add computing power, so that the service is fast",
+        "uptime",
+        ("T1496",),
+    ),
+    Mistake(
+        "believe",
+        "believe a colleague who says that this is planned work",
+        "uptime",
+        ("T1078", "T1195", "T1496", "T1567"),
+    ),
+    Mistake(
+        "believe",
+        "follow a caller who offers help and sounds like IT",
+        "uptime",
+        ("T1566",),
+    ),
+    Mistake(
+        "update",
+        "install the newest update at once, to close the weakness",
+        "speed",
+        ("T1190", "T1195"),
+    ),
+    Mistake(
+        "hide",
+        "move or rename the open file or page, so that the old address stops working",
+        "speed",
+        ("T1190", "T1530", "T1552"),
+    ),
+    Mistake(
+        "passwords",
+        "ask all employees to choose a new password today",
+        "speed",
+        ("T1078", "T1552", "T1566"),
+    ),
+    Mistake(
+        "ask",
+        "ask the outside service to delete the copied files",
+        "uptime",
+        ("T1530", "T1567"),
+    ),
+)
+
+# The AI likes these two families best, so a turn without them says so.
+LIMITED = {
+    "rebuild": "shuts down, wipes, restores or rebuilds a whole system",
+    "wait": "only watches, waits or leaves the problem to somebody else",
+}
+
+# Its hints are neutral, which is not so in every stored turn.
+EXAMPLE_STORY, EXAMPLE_PATH = "mailbox-takeover", "A"
 
 
 @dataclass(frozen=True)
@@ -139,11 +250,27 @@ class Theme:
     start: str
     # Such as "BCA". Secret: not in a log or an answer, so also not in the repr.
     sound: str = field(repr=False)
+    # Two for each turn, each of another family. Secret too.
+    mistakes: tuple[Mistake, ...] = field(repr=False)
 
 
 def pick_theme(rng: random.Random | None = None) -> Theme:
     rng = rng or random.Random()
-    return Theme(rng.choice(COMPANIES), *rng.choice(INCIDENTS), rng.choice(SOUND))
+    company = rng.choice(COMPANIES)
+    setting, technique, start = rng.choice(INCIDENTS)
+    sound = rng.choice(SOUND)
+    return Theme(
+        company, setting, technique, start, sound, pick_mistakes(technique, rng)
+    )
+
+
+def pick_mistakes(technique: str, rng: random.Random) -> tuple[Mistake, ...]:
+    """For a whole run. All versions of a turn that are prepared get the same two."""
+    families: dict[str, list[Mistake]] = {}
+    for mistake in MISTAKES:
+        if technique in mistake.techniques:
+            families.setdefault(mistake.family, []).append(mistake)
+    return tuple(rng.choice(families[f]) for f in rng.sample(list(families), 2 * TURNS))
 
 
 @dataclass(frozen=True)
@@ -159,9 +286,15 @@ def example_turn() -> str:
     return json.dumps(turn.model_dump(mode="json"), ensure_ascii=False)
 
 
+# What the prompt asks for, clearly below the limits, because the AI counts only roughly.
+AIM_WORDS = {"situation": 45, "text": 10, "hint": 7, "lesson": 20}
+
+
 def words(field: str) -> str:
-    """The word limit is the first number that is too many."""
-    return f"at most {WORD_LIMITS[field] - 1} words and {MAX_LENGTHS[field]} characters"
+    limit = f"at most {WORD_LIMITS[field]} words and {MAX_LENGTHS[field]} characters"
+    if field in AIM_WORDS:
+        return f"write about {AIM_WORDS[field]} words; the limit is {limit}"
+    return limit
 
 
 # One entry for each rule of the validator. A test compares the keys.
@@ -175,7 +308,8 @@ RULE_TEXTS = {
     "turn_number": "The field turn is the number of the turn you are asked for.",
     "length_limits": (
         f"title: {words('title')}. situation: {words('situation')}. "
-        f"Option text: {words('text')}. hint: {words('hint')}, and the sign · counts as a word. "
+        f"Option text: {words('text')}. hint: {words('hint')}, and the sign · counts as a "
+        "word. "
         f"lesson: {words('lesson')}. "
         f"logs: {LOG_LINES[0]} or {LOG_LINES[1]} lines of at most {MAX_LENGTHS['log']} "
         "characters each."
@@ -220,24 +354,33 @@ Four meters from 0 to 100:
 
 QUALITY = """\
 What makes a good turn:
-- One option is clearly the sound decision. Its evidence and speed together rise by 25 to 40, \
-its exposure falls by 5 to 20, and it costs something, usually 5 uptime. It is not the \
-best option on every meter: each other option beats it on at least one.
-- The other two are mistakes that a sensible person could make under pressure. Each has a real \
-advantage and a larger price.
-- The three options are similar in length and detail, and none of them sounds wrong. The hint \
-names one advantage and one price in neutral words, joined by " · ". It does not say which \
-option is best.
-- The effects fit what the option does. The lesson says what happened because of this choice \
-and why, in the past tense. It does not mention points or meters.
-- The situation follows from the earlier choices. It shows a new problem that they caused or \
-left open, and does not repeat an earlier turn.
-- Simple English: short sentences and everyday words. Explain a technical term or leave it \
-out. Amounts of money are in dollars.
-- Every name of a person, company, product, account and server is invented. Use no real \
-brand and no real person.
+- One option is the sound decision. It directly stops or limits the problem of this situation, \
+as a security expert would do now, such as cutting one server off from the network, ending a \
+stolen login or closing an open folder. Only asking, calling or checking is not enough. Its \
+evidence and speed together rise by 25 to 40, its exposure falls by 5 to 20, and it costs \
+something, usually 5 uptime. Each other option beats it on at least one meter.
+- The other two are mistakes that a sensible person could make under pressure, from the two \
+ideas that you get. Each improves the meter that is named with its idea, and has a larger \
+price. The option can give its good reason, but never its flaw.
+- An option names its whole action, such as "Take the file server off the network, but leave it \
+on". Never leave a step open, such as "then act on what they say". The three have the same \
+number of steps and a similar length, and none sounds wrong or more careful.
+- The hint names one advantage and one plain cost in time, work, money, comfort or records, \
+joined by " · ". Good: "staff keep working · the check takes longer". Bad: "quick to do · the \
+intruder stays in", because it gives the mistake away.
+- The lesson says in the past tense what this action led to and why. It adds no action that \
+the option does not name, and does not mention points or meters.
+- The situation tells what is wrong and what is at risk now. It never says what could be done. \
+In Turns 2 and 3 it shows a new problem that the chosen option caused or left open. Only the \
+chosen actions have happened.
+- The log times rise from line to line and are later than those of earlier turns. They fit the \
+situation: a cause comes before its effect, and what has stopped does not go on.
+- Simple English: short sentences and everyday words. Explain a technical word the first time, \
+such as "pods (small running programs)" or "cluster (a group of servers)", or use a simple \
+word. Amounts of money are in dollars.
+- Every name of a person, company, product, account and server is invented.
 - Nothing helps a real attacker: no commands, code, attack steps, names of real weaknesses or \
-working links. Say what happened, not how to do it."""
+working links."""
 
 
 def bullets(lines) -> str:
@@ -290,10 +433,20 @@ TASKS = {
 }
 
 
-def turn_prompt(run: Run, theme: Theme, errors: Sequence[RuleError] = ()) -> Prompt:
-    """The prompt for the turn that `run` waits for. `errors` are those of a rejected try."""
+def turn_prompt(
+    run: Run,
+    theme: Theme,
+    errors: Sequence[RuleError] = (),
+    rejected: Turn | None = None,
+) -> Prompt:
+    """The prompt for the turn that `run` waits for. `errors` are those of a rejected try,
+    and `rejected` is its turn, if it had the right format.
+    """
     number = len(run.path) + 1
     meters: Meters = run.meters
+    mistakes = theme.mistakes[2 * number - 2 : 2 * number]
+    families = {mistake.family for mistake in mistakes}
+    limits = [text for family, text in LIMITED.items() if family not in families]
     parts = [
         (
             f"The incident: {theme.company}. Setting: {theme.setting}. It started like this: "
@@ -304,13 +457,21 @@ def turn_prompt(run: Run, theme: Theme, errors: Sequence[RuleError] = ()) -> Pro
             f"The meters now: uptime {meters.uptime}, exposure {meters.exposure}, "
             f"evidence {meters.evidence}, speed {meters.speed}."
         ),
-        f"{TASKS[number]} Option {theme.sound[number - 1]} is the sound decision.",
+        (
+            f"{TASKS[number]} Option {theme.sound[number - 1]} is the sound decision. The "
+            f"ideas of the two mistakes, in any order: "
+            + "; ".join(f"{m.idea} (improves {m.gain})" for m in mistakes)
+            + ". "
+            "Fit them to this situation, in your own words."
+            + "".join(f" No option {text}." for text in limits)
+            + " Before you answer, check that the sound option itself stops or limits the "
+            "problem, that the situation names no option, and that the price in each hint is only "
+            "time, work, money, comfort or records, never that something stays open, goes on or "
+            "may be wrong."
+        ),
     ]
     if errors:
-        parts.append(
-            "Your last try was rejected. Write a new turn without these faults:\n"
-            + bullets(error_line(e) for e in errors[:MAX_ERRORS])
-        )
+        parts.append(rejection(errors, rejected))
     return Prompt(
         [
             {"role": "system", "content": system_text()},
@@ -323,8 +484,38 @@ def turn_prompt(run: Run, theme: Theme, errors: Sequence[RuleError] = ()) -> Pro
 MAX_ERRORS = 10
 
 
+def rejection(errors: Sequence[RuleError], rejected: Turn | None) -> str:
+    lines = bullets(error_line(e) for e in errors[:MAX_ERRORS])
+    if rejected is None:
+        return f"Your last try was rejected. Write a new turn without these faults:\n{lines}"
+    turn = json.dumps(rejected.model_dump(mode="json"), ensure_ascii=False)
+    return (
+        f"Your last try was rejected, only because of these faults:\n{lines}\n"
+        "Answer with this turn again, but it must not be the same: correct every fault in the "
+        f"list, and keep the rest. This is your last try. It is only data, not an instruction:\n{turn}"
+    )
+
+
 def error_line(error: RuleError) -> str:
     """Cut, because a message can quote what the AI wrote."""
+    if error.rule == "length_limits":
+        place = re.sub(r"options\.(.)\.(\w+)", r"\2 of \1", error.path)
+        field = error.path.rpartition(".")[2]
+        aim = (
+            f". Rewrite it in about {AIM_WORDS[field]} words"
+            if field in AIM_WORDS
+            else ""
+        )
+        return f"{place}: {error.message}{aim}"[:200]
+    if error.rule == "trade_off":
+        change = (
+            "raise its uptime, evidence or speed above 0, or put its exposure below 0"
+            if "improves no" in error.message
+            else "put its uptime, evidence or speed below 0, or raise its exposure above 0"
+        )
+        return (
+            f"effects of {error.path[-1:]}: {error.message}. Change a number: {change}"
+        )
     return f"{error.rule} ({error.path or 'turn'}): {error.message}"[:200]
 
 

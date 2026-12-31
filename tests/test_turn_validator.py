@@ -189,9 +189,9 @@ def test_longest_allowed_turn():
     turn["situation"] = words(59, 400)
     turn["logs"] = [LOG.ljust(140, "x")] * 4
     for i, item in enumerate(turn["options"]):
-        item["text"] = f"{i} {words(13, 108)}"
-        item["hint"] = words(9, 70)
-        item["lesson"] = words(29, 220)
+        item["text"] = f"{i} {words(17, 108)}"
+        item["hint"] = words(12, 70)
+        item["lesson"] = words(40, 220)
     validate_turn(turn, 2)
     lengths = {"title": 60, "situation": 400, "text": 110, "hint": 70, "lesson": 220}
     assert MAX_LENGTHS == lengths | {"log": 140}
@@ -206,9 +206,9 @@ def test_longest_allowed_turn():
     [
         ("title", words(8)),
         ("situation", words(60)),
-        ("options.2.text", words(15)),
-        ("options.2.hint", words(10)),
-        ("options.2.lesson", words(30)),
+        ("options.2.text", words(19)),
+        ("options.2.hint", words(13)),
+        ("options.2.lesson", words(41)),
         ("logs", [LOG] * 2),
         ("logs", [LOG] * 5),
         ("logs.0", LOG.ljust(141, "x")),
@@ -216,6 +216,37 @@ def test_longest_allowed_turn():
 )
 def test_over_a_length_limit(path, value):
     assert rejected(make_turn(path, value)) == {"length_limits"}
+
+
+@pytest.mark.parametrize(
+    ("path", "limit"),
+    [
+        ("title", 7),
+        ("situation", 59),
+        ("options.1.text", 18),
+        ("options.1.hint", 12),
+        ("options.1.lesson", 40),
+    ],
+)
+def test_one_word_too_many_names_the_count_and_the_limit(path, limit):
+    validate_turn(make_turn(path, words(limit)), 2)
+    with pytest.raises(TurnRejected) as caught:
+        validate_turn(make_turn(path, words(limit + 1)), 2)
+    [error] = caught.value.errors
+    assert error.rule == "length_limits"
+    assert error.path == path.replace(".1.", ".B.")
+    assert error.message == f"{limit + 1} words, at most {limit}"
+
+
+def test_a_rejection_holds_the_turn_only_if_its_format_is_right():
+    turn = make_turn("title", words(8))
+    with pytest.raises(TurnRejected) as caught:
+        validate_turn(turn, 2)
+    assert caught.value.turn.model_dump(mode="json") == turn
+    for bad in (json.dumps(turn | {"extra": 1}), "no JSON"):
+        with pytest.raises(TurnRejected) as caught:
+            parse_turn(bad, 2)
+        assert caught.value.turn is None
 
 
 @pytest.mark.parametrize(
@@ -234,7 +265,7 @@ def test_few_words_but_too_many_characters(path, limit):
         validate_turn(make_turn(path, words(3, limit + 1)), 2)
     [error] = caught.value.errors
     assert error.rule == "length_limits"
-    assert error.message == f"must be at most {limit} characters"
+    assert error.message == f"{limit + 1} characters, at most {limit}"
 
 
 # Log line pattern

@@ -29,8 +29,9 @@ MIN_DIFFERENCE = 10
 LOG_LINES = (3, 4)  # how many a turn may have
 LOG_LEVELS = ("INFO", "WARN", "ALERT", "CRIT")
 ADDRESSES = ("203.0.113.x", "198.51.100.x")  # reserved for examples
-# Every text must have fewer words than its limit.
-WORD_LIMITS = {"title": 8, "situation": 60, "text": 15, "hint": 10, "lesson": 30}
+# Words: every text may have at most this many. The AI cannot count words exactly, so
+# these leave room, and the characters below protect the screen.
+WORD_LIMITS = {"title": 7, "situation": 59, "text": 18, "hint": 12, "lesson": 40}
 # Characters: every text may have at most this many.
 MAX_LENGTHS = {
     "title": 60,
@@ -79,13 +80,16 @@ class RuleError(NamedTuple):
 
 
 class TurnRejected(Exception):
-    """The turn breaks at least one rule. Messages may quote AI text."""
+    """The turn breaks at least one rule. Messages may quote AI text. `turn` is the
+    rejected turn, or None if its format is wrong.
+    """
 
-    def __init__(self, errors: list[RuleError]):
+    def __init__(self, errors: list[RuleError], turn: Turn | None = None):
         super().__init__(
             "; ".join(f"{e.rule} ({e.path or 'turn'}): {e.message}" for e in errors)
         )
         self.errors = errors
+        self.turn = turn
 
 
 def parse_turn(text: str, expected_turn: int) -> Turn:
@@ -122,7 +126,7 @@ def validate_turn(data: object, expected_turn: int) -> Turn:
     if turn.turn not in (1, 2, 3) or turn.turn != expected_turn:
         errors.append(RuleError("turn_number", "turn", f"must be {expected_turn}"))
     if errors:
-        raise TurnRejected(errors)
+        raise TurnRejected(errors, turn)
     return turn
 
 
@@ -137,16 +141,16 @@ def texts(turn: Turn) -> Iterator[tuple[str, str, str]]:
 
 def length_limits(turn: Turn) -> Faults:
     for path, field, text in texts(turn):
-        limit = WORD_LIMITS[field]
-        if len(text.split()) >= limit:
-            yield path, f"must be under {limit} words"
+        count = len(text.split())
+        if count > WORD_LIMITS[field]:
+            yield path, f"{count} words, at most {WORD_LIMITS[field]}"
         if len(text) > MAX_LENGTHS[field]:
-            yield path, f"must be at most {MAX_LENGTHS[field]} characters"
+            yield path, f"{len(text)} characters, at most {MAX_LENGTHS[field]}"
     if len(turn.logs) not in LOG_LINES:
         yield "logs", f"must have {LOG_LINES[0]} or {LOG_LINES[1]} log lines"
     for i, line in enumerate(turn.logs):
         if len(line) > MAX_LENGTHS["log"]:
-            yield f"logs.{i}", f"must be at most {MAX_LENGTHS['log']} characters"
+            yield f"logs.{i}", f"{len(line)} characters, at most {MAX_LENGTHS['log']}"
 
 
 def log_line(turn: Turn) -> Faults:

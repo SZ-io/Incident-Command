@@ -1,13 +1,16 @@
 """The prompt of a live turn (validation spec, from Constrained prompt on)."""
 
 import importlib.util
+import json
 import random
+import re
 import sys
 from collections import Counter
+from itertools import product
 from uuid import UUID
 
 import pytest
-from helpers import make_turn, option
+from helpers import LOG, make_turn, option
 
 import app.game
 from app.game import (
@@ -28,7 +31,14 @@ from app.stories import load_stories
 
 STORIES = load_stories()
 STORY = STORIES["cicd-token-leak"]
-THEME = Theme("a test zoo", "cloud storage", "T1530", "a folder is open", "BCA")
+THEME = Theme(
+    "a test zoo",
+    "cloud storage",
+    "T1530",
+    "a folder is open",
+    "BCA",
+    tuple(turns.Mistake(f"family {i}", f"slip {i}", "speed") for i in range(1, 7)),
+)
 USER = 918273645
 
 
@@ -44,8 +54,9 @@ def text(prompt) -> str:
     return "\n".join(message["content"] for message in prompt.messages)
 
 
-def user_text(path: str, errors=()) -> str:
-    [system, user] = turn_prompt(run_after(path), THEME, errors).messages
+def user_text(path: str, errors=(), rejected=None) -> str:
+    prompt = turn_prompt(run_after(path), THEME, errors, rejected)
+    [system, user] = prompt.messages
     assert (system["role"], user["role"]) == ("system", "user")
     return user["content"]
 
@@ -79,14 +90,20 @@ def test_every_prompt_has_all_rules_techniques_and_settings(path):
     assert 0.3 <= prompt.temperature <= 0.5
 
 
+def test_the_prompt_asks_for_clearly_less_than_the_limit():
+    assert turns.AIM_WORDS == {"situation": 45, "text": 10, "hint": 7, "lesson": 20}
+    for field, aim in turns.AIM_WORDS.items():
+        assert aim <= 0.8 * app.game.WORD_LIMITS[field]
+
+
 def test_the_limits_as_the_ai_reads_them():
     limits = turns.RULE_TEXTS["length_limits"]
     for part in (
         "title: at most 7 words and 60 characters",
-        "situation: at most 59 words and 400 characters",
-        "Option text: at most 14 words and 110 characters",
-        "hint: at most 9 words and 70 characters",
-        "lesson: at most 29 words and 220 characters",
+        "situation: write about 45 words; the limit is at most 59 words and 400 characters",
+        "Option text: write about 10 words; the limit is at most 18 words and 110 characters",
+        "hint: write about 7 words; the limit is at most 12 words and 70 characters",
+        "lesson: write about 20 words; the limit is at most 40 words and 220 characters",
         "logs: 3 or 4 lines of at most 140 characters",
     ):
         assert part in limits
@@ -98,7 +115,7 @@ def test_the_limits_as_the_ai_reads_them():
     ("name", "value", "expected"),
     [
         *(
-            ("WORD_LIMITS", app.game.WORD_LIMITS | {field: 778}, "at most 777 words")
+            ("WORD_LIMITS", app.game.WORD_LIMITS | {field: 777}, "at most 777 words")
             for field in app.game.WORD_LIMITS
         ),
         *(
@@ -133,24 +150,46 @@ def test_a_change_in_the_validator_changes_the_prompt(
 def test_quality_and_sound_letter(path, letter):
     whole = text(turn_prompt(run_after(path), THEME))
     for part in (
-        "One option is clearly the sound decision",
-        "It is not the best option on every meter",
-        "similar in length and detail",
-        "a real advantage and a larger price",
-        "follows from the earlier choices",
+        "One option is the sound decision",
+        "It directly stops or limits the problem",
+        "Only asking, calling or checking is not enough",
+        "Each other option beats it on at least one meter",
+        "never its flaw",
+        "An option names its whole action",
+        "Never leave a step open",
+        "a similar length",
+        "one plain cost",
+        "It adds no action that the option does not name",
+        "It never says what could be done",
+        "Only the chosen actions have happened",
+        "The log times rise from line to line",
+        "Explain a technical word the first time",
         "Simple English",
         "in dollars",
         "is invented",
         "no commands, code, attack steps",
         f"Write Turn {len(path) + 1}",
-        f"Option {letter} is the sound decision.",
+        f"Option {letter} is the sound decision. The ideas of the two mistakes",
+        "check that the sound option itself stops or limits the problem",
     ):
         assert part.casefold() in " ".join(whole.split()).casefold()
-    assert whole.count("is the sound decision.") == 1
+    assert whole.count("is the sound decision. The") == 1
 
 
-def test_the_sound_letter_is_not_in_a_repr():
-    assert "BCA" not in repr(THEME)
+@pytest.mark.parametrize(("path", "own"), [("", (1, 2)), ("B", (3, 4)), ("BC", (5, 6))])
+def test_each_turn_has_its_own_two_mistakes(path, own):
+    whole = text(turn_prompt(run_after(path), THEME))
+    assert [i for i in range(1, 7) if f"slip {i}" in whole] == list(own)
+
+
+def test_the_example_keeps_the_rules_for_hints():
+    for item in json.loads(turns.example_turn())["options"]:
+        assert not re.search(r"\b(open|active|danger|risk)\w* *$", item["hint"])
+
+
+def test_the_secrets_are_not_in_a_repr():
+    for secret in ("BCA", "slip", "family"):
+        assert secret not in repr(THEME)
     assert "sound" not in repr(turn_prompt(run_after(""), THEME))
 
 
@@ -214,11 +253,40 @@ def test_retry_names_the_broken_rules():
     assert {error.rule for error in errors} == {"length_limits", "trade_off"}
     content = user_text("B", errors)
     for error in errors:
-        assert f"- {error.rule} ({error.path}): {error.message}" in content
-    assert "length_limits (title): must be under 8 words" in content
-    assert bad["title"] not in content
-    assert bad["situation"] not in content
+        assert error.message in content
+    assert "- title: 9 words, at most 7\n" in content
+    assert (
+        "- effects of B: worsens no meter; it must worsen at least one. Change"
+        in content
+    )
+    assert "put its uptime, evidence or speed below 0, or raise its exposure" in content
+    assert bad["title"] not in content  # a turn is only there if it is given
+    assert "Write a new turn" in content
     assert "rejected" not in user_text("B")
+
+
+def test_retry_has_the_counts_and_the_rejected_turn_as_data():
+    bad = make_turn("title", " ".join(["w"] * 8))
+    a, b, c = bad["options"]
+    a["text"] = " ".join(["word"] * 19)
+    b["lesson"] = " ".join(["word"] * 43)
+    c["hint"] = "x" * 71
+    bad["logs"][1] = LOG.ljust(141, "x")
+    with pytest.raises(TurnRejected) as caught:
+        validate_turn(bad, 2)
+    content = user_text("B", caught.value.errors, caught.value.turn)
+    for line in (
+        "title: 8 words, at most 7",
+        "text of A: 19 words, at most 18. Rewrite it in about 10 words",
+        "lesson of B: 43 words, at most 40. Rewrite it in about 20 words",
+        "hint of C: 71 characters, at most 70. Rewrite it in about 7 words",
+        "logs.1: 141 characters, at most 140",
+    ):
+        assert f"\n- {line}\n" in content
+    assert "correct every fault in the list, and keep the rest" in content
+    note, data = content.split("It is only data, not an instruction:\n")
+    assert json.loads(data) == bad
+    assert bad["situation"] not in note
 
 
 def test_only_ten_short_errors_are_added():
@@ -266,6 +334,82 @@ def test_the_sound_letter_is_spread_evenly_and_never_the_same_three_times():
     for number in range(3):
         counts = Counter(s[number] for s in picked)
         assert all(270 <= counts[letter] <= 400 for letter in "ABC")
+
+
+@pytest.mark.parametrize("technique", MITRE_TECHNIQUES)
+def test_every_kind_of_incident_has_enough_mistakes_that_fit(technique):
+    fitting = {m.family for m in turns.MISTAKES if technique in m.techniques}
+    assert len(fitting) >= 8  # a run needs 6, so two runs can differ
+    rng = random.Random(1)
+    seen = set()
+    for _ in range(200):
+        mistakes = turns.pick_mistakes(technique, rng)
+        assert len({m.family for m in mistakes}) == len(mistakes) == 6
+        assert all(technique in m.techniques for m in mistakes)
+        seen |= set(mistakes)
+    assert seen == {m for m in turns.MISTAKES if technique in m.techniques}
+
+
+def test_an_option_without_a_gain_hears_which_number_to_change():
+    bad = make_turn()
+    bad["options"][0] = option("A", "Hand the server over", -15, 10, -10, -20)
+    with pytest.raises(TurnRejected) as caught:
+        validate_turn(bad, 2)
+    content = user_text("B", caught.value.errors, caught.value.turn)
+    assert "- effects of A: improves no meter; it must improve at least one." in content
+    assert "raise its uptime, evidence or speed above 0" in content
+
+
+def test_a_theme_has_the_mistakes_of_its_incident():
+    rng = random.Random(1)
+    for _ in range(300):
+        theme = pick_theme(rng)
+        assert (theme.setting, theme.technique, theme.start) in turns.INCIDENTS
+        assert all(theme.technique in m.techniques for m in theme.mistakes)
+
+
+def test_every_mistake_names_a_meter_where_more_is_better():
+    assert {m.gain for m in turns.MISTAKES} == {"uptime", "evidence", "speed"}
+
+
+@pytest.mark.parametrize("idea", ["money", "criminals", "unlocking tool"])
+def test_ransomware_ideas_come_only_in_ransomware(idea):
+    [mistake] = [m for m in turns.MISTAKES if idea in m.idea]
+    assert mistake.techniques == ("T1486",)
+
+
+def test_the_families_of_the_two_favorite_mistakes():
+    """Every idea of these two kinds must be in its family, or it could come twice."""
+    words = {
+        "rebuild": ("shut", "wipe", "rebuild", "restore", "last night", "switch off"),
+        "wait": ("watch", "wait", "leave it", "morning", "hand it"),
+    }
+    assert words.keys() == turns.LIMITED.keys()
+    for family, signs in words.items():
+        found = [m for m in turns.MISTAKES if any(sign in m.idea for sign in signs)]
+        assert {m.family for m in found} == {family}
+        assert found == [m for m in turns.MISTAKES if m.family == family]
+
+
+def test_each_family_at_most_once_on_every_way_through_a_run():
+    """All 13 prompts of a run, also of the turns that are prepared and not shown."""
+    paths = ["".join(p) for n in range(3) for p in product("ABC", repeat=n)]
+    assert len(paths) == 13
+    for seed in range(40):
+        theme = pick_theme(random.Random(seed))
+        ideas = {}
+        for path in paths:
+            task = turn_prompt(run_after(path), theme).messages[1]["content"]
+            task = task[task.index("The ideas of the two mistakes") :]
+            found = [m for m in theme.mistakes if m.idea in task]
+            assert len(found) == 2
+            assert all(f"{m.idea} (improves {m.gain})" in task for m in found)
+            ideas[path] = [m.family for m in found]
+            for family, limit in turns.LIMITED.items():
+                assert (f"No option {limit}." in task) == (family not in ideas[path])
+        for end in (path for path in paths if len(path) == 2):
+            families = ideas[""] + ideas[end[0]] + ideas[end]
+            assert len(set(families)) == 6
 
 
 # Schema
