@@ -44,6 +44,9 @@ TOKEN = re.compile(r"Authorization|incident-command-login")
 FORBIDDEN = re.compile(
     r"localStorage|minLength|maxLength|\bconsole\s*\.", re.IGNORECASE
 )
+# What the browser may keep for the next visit: only whether the sounds are off.
+MUTE_KEY = 'const MUTED = "incident-command-muted";'
+MUTE_SETTING = re.compile(r"localStorage\.(?:getItem\(MUTED\)|setItem\(MUTED, )")
 ACTIVE_SVG = re.compile(r"<script|<foreignObject|href|\bon\w+\s*=", re.IGNORECASE)
 SOURCES = sorted(p for p in STATIC.rglob("*") if p.suffix in LINKS)
 SCRIPTS = [p for p in SOURCES if p.suffix == ".js"]
@@ -157,15 +160,51 @@ def test_every_frame_has_a_style():
             )
 
 
+HIDDEN = [medal for medal in MEDALS if medal.secret] + list(SECRETS)
+NAME_WORDS = ["fired", "boss", "legend"]
+# Also the words of docs/mockup/story-map.html, which are not those of the app.
+RULE_WORDS = ["original medals", "different ways", "with rank c", "get rank c"]
+
+
+def named_secrets(text: str) -> list[str]:
+    """What this text says about a secret. A line break or capitals hide nothing."""
+    text = " ".join(text.replace("\u2019", "'").lower().split())
+    rules = [secret.rule.lower() for secret in HIDDEN]
+    return [words for words in [*NAME_WORDS, *RULE_WORDS, *rules] if words in text]
+
+
 def test_the_browser_files_do_not_name_a_secret():
-    secrets = [medal for medal in MEDALS if medal.secret] + list(SECRETS)
-    words = ["fired", "boss", "legend", "original medals", "different ways"]
-    assert all(any(w in s.name.lower() for w in words) for s in secrets)
+    assert all(named_secrets(secret.name) for secret in HIDDEN)
+    assert all(named_secrets(secret.rule) for secret in HIDDEN)
     for path in STATIC.rglob("*"):
-        if path.suffix in {".js", ".css", ".html", ".svg"}:
-            text = f"{path.name} {path.read_text(encoding='utf-8')}".lower()
-            for word in [*words, *(secret.rule.lower() for secret in secrets)]:
-                assert word not in text, path.name
+        if path.suffix in {".js", ".css", ".html", ".svg", ".txt"}:
+            text = f"{path.name} {path.read_text(encoding='utf-8')}"
+            assert not named_secrets(text), path.name
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "// You're fired",
+        '.stamp::after{content:"YOU\u2019RE FIRED"}',
+        "const effects = { theBoss: flicker }",
+        ".legend{color:gold}",
+        "/* Finish a run\n   with rank C */",
+        "Get rank C in three different ways",
+        "Earn the nine original medals",
+    ],
+)
+def test_a_named_secret_is_caught(bad):
+    assert named_secrets(bad)
+
+
+@pytest.mark.parametrize("name", ["story-map.html", "store.html"])
+def test_the_design_files_are_not_served(client, name):
+    urls = [f"/{name}", f"/static/{name}", f"/docs/mockup/{name}", f"/mockup/{name}"]
+    urls += [f"/static/../../../docs/mockup/{name}"]
+    urls += [f"/static/%2e%2e/%2e%2e/%2e%2e/docs/mockup/{name}"]
+    for url in urls:
+        assert client.get(url).status_code == 404, url
 
 
 def has_outside_url(text: str) -> bool:
@@ -242,9 +281,41 @@ def test_the_browser_caches_no_api_answer():
     assert 'cache: "no-store"' in script
 
 
+def without_the_mute_setting(name: str, text: str) -> str:
+    """The script without its one allowed use of localStorage: one key, in one file."""
+    if name != "effects.js" or text.count(MUTE_KEY) != 1:
+        return text
+    return MUTE_SETTING.sub("", text.replace(MUTE_KEY, ""))
+
+
 @pytest.mark.parametrize("path", SCRIPTS, ids=lambda p: p.name)
 def test_scripts_use_nothing_forbidden(path):
-    assert not FORBIDDEN.search(path.read_text(encoding="utf-8"))
+    text = without_the_mute_setting(path.name, path.read_text(encoding="utf-8"))
+    assert not FORBIDDEN.search(text)
+
+
+SAVES = f"{MUTE_KEY}\nlocalStorage.setItem(MUTED, value);"
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "allowed"),
+    [
+        ("effects.js", SAVES, True),
+        ("effects.js", f"{SAVES}\nlocalStorage.getItem(MUTED)", True),
+        ("app.js", SAVES, False),
+        ("api.js", SAVES, False),
+        ("effects.js", SAVES.replace("-muted", "-login"), False),
+        ("effects.js", f"{SAVES}\nlocalStorage.setItem(OTHER, value)", False),
+        ("effects.js", f'{SAVES}\nlocalStorage.setItem("token", value)', False),
+        ("effects.js", f"{SAVES}\nlocalStorage.token = value", False),
+        ("effects.js", f"{SAVES}\nlocalStorage.setItem(MUTED + name, value)", False),
+        ("effects.js", f"{SAVES}\nconst store = localStorage", False),
+        ("effects.js", f"{SAVES}\nconsole.log(value)", False),
+    ],
+)
+def test_only_the_mute_setting_may_be_stored(name, text, allowed):
+    found = FORBIDDEN.search(without_the_mute_setting(name, text))
+    assert (found is None) == allowed
 
 
 @pytest.mark.parametrize(
