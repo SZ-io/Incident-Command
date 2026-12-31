@@ -131,6 +131,15 @@ The API SHALL send the secret medal with its name and rule only to a user who ha
 - **WHEN** Omer, who has not earned it, tries to display the secret medal, and then a medal that does not exist
 - **THEN** both answers are the same
 
+#### Scenario: Just earned
+- **WHEN** Dana finishes the first run with rank C, and Omer finishes a first run with rank B
+- **THEN** Dana's answer holds the name, the rule and a neutral effect name for the animation
+- **AND** Omer's answer holds none of them
+
+#### Scenario: Page files
+- **WHEN** every page, script, style and drawing that the server gives to any visitor is searched
+- **THEN** none holds the name or the rule of the secret medal, also not in a comment, a stamp, a class or a name in the code
+
 ### Requirement: Medal earned in the debrief
 The result of a finished run SHALL hold the medals that this run was the first to earn, in the order of the profile page. The debrief and an opened saved run SHALL show "Medal earned" with the name of each, and nothing if there are none.
 

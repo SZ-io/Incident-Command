@@ -1,6 +1,6 @@
 # How it works
 
-This page covers the parts that exist so far: the turn validator, the scoring, the offline stories, accounts, the limits on requests, the game API, medals, the profile, points and the store, and the browser screens.
+This page covers the parts that exist so far: the turn validator, the scoring, the offline stories, accounts, the limits on requests, the game API, medals, the profile, points and the store, the story map, and the browser screens.
 
 ## Turn validator
 
@@ -198,7 +198,7 @@ The reasons are in [ADR 0012](adr/0012-limits-on-requests.md).
 
 ## Game API
 
-The API lets a logged-in player play an offline story from start to end. It has six routes. The story list is public, and the other five need a token:
+The API lets a logged-in player play an offline story from start to end. It has seven routes. The story list is public, and the other six need a token:
 
 | Route | Send | Returns |
 |---|---|---|
@@ -208,8 +208,9 @@ The API lets a logged-in player play an offline story from start to end. It has 
 | `GET /api/runs/{run_id}` | | The run as it is now, or a saved run |
 | `POST /api/runs/{run_id}/choices` | `{"turn": 1, "option": "A"}` | The run after the choice |
 | `GET /api/leaderboard` | | The best run of each player, best first, at most 20 players |
+| `GET /api/story-map` | | What the user has reached in each offline story ([Story map](#story-map)) |
 
-`POST /api/runs`, `GET /api/runs/{run_id}` and `POST /api/runs/{run_id}/choices` return a run in the same form: its ID, mode, status, story, path, meters, `turn` and `result`. While the run is being played, `turn` holds the current turn and `result` is null. After the third choice, `turn` is null and `result` holds the score, the rank, `rank_note` (why the rank was [lowered](#lost-money), or null), the [points](#points-and-the-store) that this run earned, the [medals](#medals) that it was the first to earn, the secrets that it unlocked, and the debrief: the lessons of the three chosen options, in turn order.
+`POST /api/runs`, `GET /api/runs/{run_id}` and `POST /api/runs/{run_id}/choices` return a run in the same form: its ID, mode, status, story, path, meters, `turn` and `result`. While the run is being played, `turn` holds the current turn and `result` is null. After the third choice, `turn` is null and `result` holds the score, the rank, `rank_note` (why the rank was [lowered](#lost-money), or null), the [points](#points-and-the-store) that this run earned, the [medals](#medals) that it was the first to earn, the secrets that it unlocked, `unlocks` (the [rare ones](#rare-unlocks), only in this one answer), and the debrief: the lessons of the three chosen options, in turn order.
 
 - The meter changes of an option are never sent. Lessons are sent only in the debrief.
 - Exposure is sent as the raw meter, where lower is better.
@@ -240,7 +241,8 @@ The last response, with the lessons left out:
   "meters": {"uptime": 95, "exposure": 0, "evidence": 95, "speed": 70},
   "turn": null,
   "result": {"score": 90, "rank": "S", "rank_note": null, "points": 90,
-             "medals": [...], "secrets": [], "debrief": {"lessons": [...]}}
+             "medals": [...], "secrets": [], "unlocks": [...],
+             "debrief": {"lessons": [...]}}
 }
 ```
 
@@ -266,6 +268,33 @@ Example: Dana finished two runs, with 90 and then 58, uses the picture Robot in 
 ```
 
 If nobody has finished a run, the answer is `[]`. As in My runs, a live run has no story ID or title, and a removed story has no title.
+
+### Story map
+
+Each offline story has 27 endings, one for each path. The map holds only what the user has reached in finished offline runs, and is worked out from them each time:
+
+- **An ending** has its path, the text of its last option, and the score and rank of the saved run. If the same path was saved with different results, the newest run counts.
+- **A situation** is one of the two steps before an ending. It has its path, its title, and the text of the option that leads there.
+- **Everything else is left out**, without an empty entry or a count. The page draws 27 tiles for each story and puts "?" on the rest by itself.
+
+Titles and options are those of the story as it is now. A live run and a run of a removed story are not on the map.
+
+Example: Dana has finished only `cicd-token-leak`, with path A, A, C. The answer, with the two other stories left out:
+
+```text
+{"stories": [
+  {"id": "cicd-token-leak", "title": "CI/CD token leak",
+   "situations": [
+     {"path": "A", "option": "Isolate runner 07 but keep it switched on for evidence",
+      "title": "The intruder is reading your backups"},
+     {"path": "AA", "option": "Revoke the role's active sessions and pause all pipelines",
+      "title": "A stolen key logs in"}],
+   "endings": [
+     {"path": "AAC", "option": "Save logs, replace copied keys, block the package, then reopen pipelines gradually",
+      "score": 90, "rank": "S"}]},
+  ...
+]}
+```
 
 ### When a request is rejected
 
@@ -491,7 +520,7 @@ The page opens on "Log in". It has two tabs, "Log in" and "Create account". Chan
 
 ### Menu and logging out
 
-The menu is above every screen of a logged-in player: "Play", "My runs", "Leaderboard", "Profile", "Store", a badge with the player's picture in its frame, or the first letter of the username, the username and the log out button. The open page is marked. An opened saved run counts as "My runs". On a narrow screen the pages are icons without words, and on a phone the username is left out too. The whole menu is disabled while a request is on its way.
+The menu is above every screen of a logged-in player: "Play", "My runs", "Leaderboard", "Profile", "Store", a badge with the player's picture in its frame, or the first letter of the username, the username, "Mute sounds" and the log out button. The open page is marked. An opened saved run and the story map count as "My runs". On a narrow screen the pages are icons without words, and on a phone the username is left out too. While a request is on its way, only "Mute sounds" works.
 
 "Play" and "Back to the game" do the same:
 
@@ -548,6 +577,30 @@ Path A, A, C in `cicd-token-leak` gives score 90, rank S:
 
 The page remembers the starting meters from the first reply of the run. If a tab does not know them, the debrief leaves out the changes.
 
+### Rare unlocks
+
+Five unlocks get an animation of 3.4 seconds over the debrief, each with its own sound: Perfect command, Casebook, You're fired, The boss and Legend frame. Two in one run play one after another, in this order.
+
+- **It plays once,** right after the choice that brought it. The server sends `unlocks` only in that answer, so a refresh or an opened saved run plays nothing. If the answer is lost, so is the animation, but the debrief still shows the medal.
+- **Skipping:** a click or Escape ends the current one, after its first half second. Tab ends them all.
+- **With reduced motion,** a still card with the same picture, name and rule is shown for the same time.
+- The page files hold no name and no rule of a secret. They come with the unlock.
+
+Example: Dana's third story ends with the first rank C. Casebook plays first and then You're fired.
+
+### Sounds
+
+Sounds are on from the start, but quiet. The browser makes them by code, and only after the first click or key press.
+
+| Moment | Sound |
+|---|---|
+| The loading screen of a new run | Two low notes |
+| A choice | One short tick |
+| The debrief of a run that has just earned a medal, but nothing rare | Two soft notes |
+| A rare unlock | Its own sound. With reduced motion, one calm note |
+
+"Mute sounds" turns them all off, also one that is playing. This browser remembers it, in a new tab and for the next user too. Pressing it again plays the tick once. The values of all sounds stand in one table, `SOUNDS` in `app/web/static/effects.js`.
+
 ### My runs
 
 "My runs" lists the player's finished runs, newest first, each with its rank, score, story, mode, path and finish time in the time zone of the computer. Without any, it says "You have no finished runs yet. Finish a run and it appears here."
@@ -562,6 +615,18 @@ The page remembers the starting meters from the first reply of the run. If a tab
 | A live run | "Live incident" | "The debrief of a live run is not saved." |
 
 Example: Dana finishes `cicd-token-leak` with path A, A, C on 29 Dec 2026 at 12:05 UTC. In Israel, My runs shows S, 90 / 100, "CI/CD token leak" and 29 Dec 2026, 14:05. After a server restart, "Open" still shows the same score, path and three lessons.
+
+### Story map page
+
+"Story map" on the story list and on My runs opens the map. It has one button for each story, "N / 27 endings", the number of endings of each rank, and a tree: a letter for each situation, the rank on a found ending, and "?" on the rest. A press on a point opens a small window:
+
+| The point | The window shows |
+|---|---|
+| A found ending | "Rank S, score 90" and the three options that lead there |
+| A situation that was reached | Its title and the options that lead there |
+| Anything else | "Not found yet" and "Play again and choose differently." |
+
+The lines from the start to a found point light up. A click outside, Escape, "×" or a second press closes the window.
 
 ### Leaderboard page
 
@@ -637,6 +702,7 @@ Example: Dana has 170 points, presses 40 on Bug and then "Buy for 40?". The bala
 | `/#leaderboard` | The leaderboard |
 | `/#profile` | The profile |
 | `/#store` | The store |
+| `/#story-map` | The story map, with the first story open |
 
 Back and Forward move between these pages. If the address changes while a request is on its way, the new page appears after the reply, and a choice still counts once.
 
@@ -669,6 +735,8 @@ While the player is logged in, a refresh in the same browser tab brings back the
 | Profile and pictures | `app/api/profile.py`, `app/api/pictures.py`, `app/db/profiles.py` | `tests/test_profile.py`, `tests/test_db.py` | `openspec/specs/profile/spec.md` |
 | Points, items and secrets | `app/game/points.py`, `app/game/items.py` | `tests/test_points.py`, `tests/test_items.py` | `openspec/specs/store/spec.md` |
 | Store API | `app/api/shop.py`, `app/api/pictures.py`, `app/db/purchases.py` | `tests/test_store.py`, `tests/test_db.py` | `openspec/specs/store/spec.md` |
+| Story map | `app/api/story_map.py`, `app/web/static/map.js` | `tests/test_story_map.py` | `openspec/specs/story-map/spec.md` |
+| Rare unlocks and sounds | `app/api/rare.py`, `app/web/static/effects.js` | `tests/test_rare.py` | `openspec/specs/game/spec.md`, `openspec/specs/sounds/spec.md` |
 | Browser screens | `app/web/routes.py`, `app/web/static` | `tests/test_web.py` (page, files and login rules only) | `openspec/specs/game/spec.md`, `openspec/specs/accounts/spec.md`, `openspec/specs/runs/spec.md`, `openspec/specs/profile/spec.md`, `openspec/specs/store/spec.md` |
 
 The story loader uses the turn validator, and the API uses the stories, the run rules and the scoring. The validator, run rules and scoring are meant for both AI turns and offline stories.
