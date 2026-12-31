@@ -94,13 +94,20 @@ async function request(
 const runPath = (id) => `/runs/${encodeURIComponent(id)}`;
 
 export const listStories = () => request("/stories");
-export const startRun = (storyId) => request("/runs", { body: { story_id: storyId } });
+/** Whether live runs are offered. */
+export const liveMode = async () => (await request("/live")).available;
+/** `storyId` is undefined for a live run. */
+export const startRun = (storyId) =>
+  request("/runs", { body: storyId ? { story_id: storyId } : { mode: "live" } });
 export const listRuns = () => request("/runs");
 export const storyMap = () => request("/story-map");
 export const leaderboard = () => request("/leaderboard");
 export const readRun = (id) => request(runPath(id));
 export const choose = (id, turn, option) =>
   request(`${runPath(id)}/choices`, { body: { turn, option } });
+/** Writes a failed turn of a live run again. */
+export const retryTurn = (id, turn) =>
+  request(`${runPath(id)}/retry`, { body: { turn } });
 
 // The profile and the store. Every answer is the whole page, and holds the picture and the
 // frame for the menu.

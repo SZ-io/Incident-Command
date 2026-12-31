@@ -1,6 +1,6 @@
 # How it works
 
-This page covers the parts that exist so far: the turn validator, the scoring, the offline stories, accounts, the limits on requests, the game API, medals, the profile, points and the store, the story map, and the browser screens.
+This page covers the parts that exist so far: the turn validator, the scoring, the offline stories, accounts, the limits on requests, the game API, live runs, medals, the profile, points and the store, the story map, and the browser screens.
 
 ## Turn validator
 
@@ -18,10 +18,10 @@ First the format: valid JSON, all fields present, no extra fields, no blank text
 | Rule | A turn passes if |
 |---|---|
 | Turn number | It is the turn that was expected: 1, 2 or 3 |
-| Length | Title under 8 words, situation under 60, option text under 15, hint under 10, lesson under 30; 3-4 log lines of at most 160 characters |
+| Length | Title under 8 words, situation under 60, option text at most 18, hint at most 12, lesson at most 40. In characters: title at most 60, situation 400, option text 110, hint 70, lesson 220. 3-4 log lines of at most 140 characters |
 | Log lines | Each looks like `[02:44:12] CRIT aws-iam: message` |
-| IP addresses | All are in 203.0.113.x or 198.51.100.x, which are reserved for examples. Invisible characters, other digits and other dots do not hide an address |
-| Attack technique | It is one of the 8 allowed MITRE ATT&CK techniques |
+| IP addresses | All are in 203.0.113.x or 198.51.100.x, which are reserved for examples. Invisible characters, other digits and other dots do not hide an address. Four numbers joined in a name, such as `ip-10-0-3-17`, and an address in words, such as "185 dot 220", are rejected too, even for an allowed address |
+| Attack technique | It is one of the 9 allowed MITRE ATT&CK techniques |
 | Meter changes | Each is from -25 to +25 |
 | Trade-off | Every option improves at least one meter and worsens at least one (lower exposure is better) |
 | Different options | No two options have the same text, and each pair differs by at least 10 points on some meter |
@@ -33,6 +33,14 @@ If option B improves every meter, the turn is rejected with:
 ```text
 trade_off (options.B): worsens no meter; it must worsen at least one
 ```
+
+If the lesson of option B has 43 words, the answer has the count and the limit:
+
+```text
+length_limits (options.B.lesson): 43 words, at most 40
+```
+
+The word limits leave some room, because an AI can't count words exactly. The character limits protect the screen.
 
 ## Scoring
 
@@ -187,7 +195,7 @@ These hold for every route, before anything else is checked:
 | Body of a picture upload | 300 KB (307,200 bytes) | 413 `the picture is larger than 300 KB` |
 | Requests that use the database at once | 15. Others wait up to 5 seconds | 503 `the server is busy`, with the header `Retry-After: 5` |
 
-Both answers mean that nothing was changed. The page, its files, the story list and `GET /health` do not use the database, so they answer also when all 15 places are taken.
+Both answers mean that nothing was changed. The page, its files, the story list, `GET /api/live` and `GET /health` do not use the database, so they answer also when all 15 places are taken.
 
 A request is checked in this order: its size, valid JSON, a free database place, the login, and then the run ID and the fields. The size comes first, so a huge request is refused without a login.
 
@@ -198,25 +206,27 @@ The reasons are in [ADR 0012](adr/0012-limits-on-requests.md).
 
 ## Game API
 
-The API lets a logged-in player play an offline story from start to end. It has seven routes. The story list is public, and the other six need a token:
+The API lets a logged-in player play a run from start to end. It has nine routes. The story list and `GET /api/live` are public, and the other seven need a token:
 
 | Route | Send | Returns |
 |---|---|---|
 | `GET /api/stories` | | The stories, each with its ID, title and intro |
-| `POST /api/runs` | `{"story_id": "cicd-token-leak"}` | A new run at turn 1 |
+| `GET /api/live` | | `{"available": true}` if live runs are offered |
+| `POST /api/runs` | `{"story_id": "cicd-token-leak"}`, or `{"mode": "live"}` | A new run: at turn 1, or a [live](#live-runs) one without a turn yet |
 | `GET /api/runs` | | The user's finished runs, newest first |
 | `GET /api/runs/{run_id}` | | The run as it is now, or a saved run |
 | `POST /api/runs/{run_id}/choices` | `{"turn": 1, "option": "A"}` | The run after the choice |
+| `POST /api/runs/{run_id}/retry` | `{"turn": 2}` | A live run whose failed turn is written again |
 | `GET /api/leaderboard` | | The best run of each player, best first, at most 20 players |
 | `GET /api/story-map` | | What the user has reached in each offline story ([Story map](#story-map)) |
 
-`POST /api/runs`, `GET /api/runs/{run_id}` and `POST /api/runs/{run_id}/choices` return a run in the same form: its ID, mode, status, story, path, meters, `turn` and `result`. While the run is being played, `turn` holds the current turn and `result` is null. After the third choice, `turn` is null and `result` holds the score, the rank, `rank_note` (why the rank was [lowered](#lost-money), or null), the [points](#points-and-the-store) that this run earned, the [medals](#medals) that it was the first to earn, the secrets that it unlocked, `unlocks` (the [rare ones](#rare-unlocks), only in this one answer), and the debrief: the lessons of the three chosen options, in turn order.
+`POST /api/runs`, `GET /api/runs/{run_id}` and the two routes below it return a run in the same form: its ID, mode, status, story, path, meters, `turn`, `result` and `failure`, which is null except in a live run. While the run is being played, `turn` holds the current turn and `result` is null. After the third choice, `turn` is null and `result` holds the score, the rank, `rank_note` (why the rank was [lowered](#lost-money), or null), the [points](#points-and-the-store) that this run earned, the [medals](#medals) that it was the first to earn, the secrets that it unlocked, `unlocks` (the [rare ones](#rare-unlocks), only in this one answer), and the debrief: the lessons of the three chosen options, in turn order.
 
 - The meter changes of an option are never sent. Lessons are sent only in the debrief.
 - Exposure is sent as the raw meter, where lower is better.
 - A run belongs to the user who started it. Nobody else can read or play it.
 - The list has one entry for each finished run: its ID, finish time in UTC, story, mode, score, rank and path. A new user gets `[]`.
-- For a saved run, the story title is null if the story was removed, and `debrief` is null if the lessons are not known. A live run has no story ID, title or debrief.
+- For a saved run, the story title is null if the story was removed, and `debrief` is null if the lessons are not known. A saved live run has no story ID, title or debrief.
 
 ### Example
 
@@ -242,9 +252,50 @@ The last response, with the lessons left out:
   "turn": null,
   "result": {"score": 90, "rank": "S", "rank_note": null, "points": 90,
              "medals": [...], "secrets": [], "unlocks": [...],
-             "debrief": {"lessons": [...]}}
+             "debrief": {"lessons": [...]}},
+  "failure": null
 }
 ```
+
+### Live runs
+
+In a live run, an AI writes each turn from the earlier turns, the choices and the meters. Code picks the company, the incident, and for each turn which letter is the sound option and the ideas of the two mistakes. The ideas fit the kind of incident, and each belongs to a family that comes at most once in a run. So shutting down, wiping, restoring or rebuilding everything is offered in at most one turn, and so is watching or waiting. Code also validates each turn and computes the score, as for a story. Live runs are offered only if the server has a usable `OPENROUTER_API_KEY`. No request waits for the AI, so a run has two more statuses:
+
+| Status | Meaning | `turn` | `failure` |
+|---|---|---|---|
+| `writing` | The next turn is being written | null | null |
+| `playing` | A turn waits for a choice | the turn | null |
+| `failed` | The next turn could not be written | null | `{"can_retry": true, "retries_left": 3}` |
+| `finished` | As for a story | null | null |
+
+- **Prepared turns:** when the player gets Turn 1 or 2, the next turn is written for A, B and C at the same time. After the choice, only that version is used, and the other two are cancelled. No answer says anything about them.
+- **Automatic retry:** a turn that fails or breaks a rule is written once more. After a broken rule, the prompt names it, with the real count if a text was too long, and holds the rejected turn, so that the AI corrects only the fault. If the AI service is busy or has a problem, the retry waits as long as the service asks, or 2 seconds, and at most 5.
+- **"Try again":** at most 3 presses for each turn, each with its own automatic retry. The path and the meters are kept. The AI gets the faults of the last attempt, but writes a new turn.
+- **Errors that a retry can't fix:** a wrong key, no credit left, an unsuitable model or a refusal. `can_retry` is then false. The reason is only in the server's log.
+
+| Limit | Value |
+|---|---|
+| One AI call | 20 seconds |
+| One turn, with both attempts and every wait | 60 seconds |
+| AI calls at once on the server | 12. A turn that a player waits for goes first |
+| Prepared turns of one run | 3 |
+
+**Cost:** a normal run makes 7 calls and costs about 0.2 cents at the listed price of the default model, at most about 1 cent at the [price limit](adr/0013-openrouter-client.md). The worst run, in which almost everything fails, makes 32 calls and costs at most about 11 cents. These costs are worked out from prices and sizes. Three complete real runs on 2026-12-31 cost 0.3 to 0.8 cents each, plus a little for cancelled calls.
+
+**Real runs so far:** in the first one, the validator rejected 13 of 14 turns because of a few words too many, and the run could not be finished. After that, the word limits and the prompt were changed. In the next three runs, 13 of 17 turns were accepted on the first attempt and the other 4 on the automatic retry, and all three runs were finished. After a second change of the prompt, one run ended because the AI repeated the same fault in every attempt. The retry was corrected, and in the next three runs, all finished, 17 of 21 turns were accepted on the first attempt, 2 on the retry, and 2 not at all, which the player did not choose. #27 measures it with 30 turns. Details: [M3 verification](verification/M3-live-ai.md).
+
+Example: Dana starts a live run.
+
+| Step | Answer | AI calls so far |
+|---|---|---|
+| `POST /api/runs` with `{"mode": "live"}` | 201, `writing` | 1 |
+| Reads the run each second | `writing`, and after some seconds `playing` with Turn 1 | 4: Turn 2 for A, B and C has started |
+| Chooses B after a minute | `playing` with Turn 2, at once | 7: Turn 3 for BA, BB and BC has started |
+| Chooses C after two seconds | `writing`, with the new meters | 7: BA and BB are cancelled |
+| Reads the run each second | `playing` with Turn 3 | 7 |
+| Chooses A | `finished`, with the score and three lessons | 7 |
+
+The AI doesn't write a debrief yet (#25). A live run ends with the lessons of the three chosen options, and they are not saved.
 
 ### Leaderboard
 
@@ -305,10 +356,10 @@ A rejected request never changes a run. These are the answers of the account rou
 | 400 | The body is not valid UTF-8 text |
 | 401 | The token is missing, unknown, expired or logged out. On login: the username or password is wrong |
 | 404 | The story does not exist, or the user has no run with this ID |
-| 409 | The username is taken. For a choice: the choice is not for the current turn, or the run is finished. A choice sent twice also gets this the second time |
+| 409 | The username is taken. For a choice: the choice is not for the current turn, the turn is not written yet, or the run is finished. A choice sent twice also gets this the second time. For a retry: the turn has not failed, no press is left, or a retry cannot help |
 | 413 | The request is [too large](#limits-on-requests) |
-| 422 | The username or password breaks the rules at registration, the option is not A, B or C, the turn is not 1, 2 or 3, the run ID is malformed, or a field is missing or unexpected |
-| 503 | The third choice could not be saved: the run is still at turn 3, so the player can choose again. Or the [server is busy](#limits-on-requests), and nothing was changed |
+| 422 | The username or password breaks the rules at registration, the option is not A, B or C, the turn is not 1, 2 or 3, the run ID is malformed, a live run has a story or an offline one has none, or a field is missing or unexpected |
+| 503 | The third choice could not be saved: the run is still at turn 3, so the player can choose again. Or the [server is busy](#limits-on-requests), and nothing was changed. For a live run: `live mode is not available`, because the server has no usable key |
 
 The login is checked before the run ID and the fields. Two things come before it: a body that is too large gets 413, and one that is not valid JSON gets 422, both even without a token.
 
@@ -316,7 +367,7 @@ A 422 answer lists each problem with `type`, `loc` (where) and `msg`. It never r
 
 ### Where runs are kept
 
-A run in progress is kept in the server's memory. A restart loses it, and only the newest 1,000 runs are kept. A lost run gives 404, and the player starts a new one. The reasons are in [ADR 0007](adr/0007-runs-in-memory.md).
+A run in progress is kept in the server's memory. A restart loses it, and only the newest 1,000 runs are kept. A lost run gives 404, and the player starts a new one. The AI calls of a dropped live run are cancelled. The reasons are in [ADR 0007](adr/0007-runs-in-memory.md).
 
 A finished run is saved in the database, before the player sees the result. So it survives a restart, and a run never looks finished while it is missing from My runs. Each run has one record, and it never changes:
 
@@ -495,8 +546,23 @@ Start the server, open `http://127.0.0.1:8000/` and log in or create an account.
 - After each choice, every meter shows how much it moved: green is better, red is worse. For exposure, lower is better.
 - A bar is green at 75 or more, amber from 40 to 74 and red below 40. For exposure, the color uses 100 minus the meter.
 - Clicks and keys are ignored for half a second after a new screen appears, so a double click counts once.
-- Before turn 1 of every new run, a loading screen is shown for about two seconds. If the server is slow, it waits at 75% until the reply arrives.
+- Before turn 1 of every new run, a loading screen is shown for about two seconds. If the server is slow, it waits at 75% until the reply arrives. In a live run, it waits there until Turn 1 is written.
 - After the third choice, the debrief is shown.
+
+### A live run
+
+If live runs are offered, the first entry of the list is "Live incident" with the badge LIVE AI and "Start live incident". The game is the same, and the badge stays LIVE AI.
+
+- **Waiting:** if the next turn is not ready after a choice, the screen shows the new meters, "You chose" and "Writing the next turn", without options. The page asks the server every second. The menu works, and leaving the page or a refresh does not end the run.
+- **After a failure:** one of these, in place of the situation:
+
+| Text | Buttons |
+|---|---|
+| "The AI could not write this turn. Your path and meters are kept. 3 tries left." | "Try again" |
+| "The AI could not write this turn, and no tries are left." | "Start a new live run", "Choose a story" |
+| "Live mode isn't available right now. Trying again won't help." | "Choose a story" |
+
+The game never changes to an offline story by itself. "Play again" after a live run starts a new live run.
 
 ### Login screen
 
@@ -708,14 +774,14 @@ Back and Forward move between these pages. If the address changes while a reques
 
 ### Refresh and messages
 
-While the player is logged in, a refresh in the same browser tab brings back the same page. In the game, that is the same run: a turn with the last meter movement, or the debrief with the total changes. A refresh during loading returns to the screen before it.
+While the player is logged in, a refresh in the same browser tab brings back the same page. In the game, that is the same run: a turn with the last meter movement, or the debrief with the total changes. A refresh during loading returns to the screen before it. In a live run that the server has already started, it returns to the loading screen of the same run.
 
 | Message | Meaning |
 |---|---|
 | "That choice was already counted." | The run moved on, for example in another tab. The screen shows the run as it is now |
 | "This run is no longer available" | The server no longer has the run in progress, usually after a restart. The player can start again or choose a story |
 | "This run is not available." | The address of a saved run that does not exist, is not finished or belongs to another user |
-| "Can't reach the server." | A request failed, the server was busy, or there was no answer within 15 seconds. "Try again" loads the page of the address again, and never sends a choice twice |
+| "Can't reach the server." | A request failed (while a live turn is being written: three in a row), the server was busy, or there was no answer within 15 seconds. "Try again" loads the page of the address again, and never sends a choice twice |
 | "Can't reach the server. Your choice may not have been counted." | A choice failed or got no answer, for example because the server was busy or the run could not be saved. "Try again" shows the run as it is now |
 
 ## Where it is
@@ -730,6 +796,7 @@ While the player is logged in, a refresh in the same browser tab brings back the
 | Limits on requests | `app/api/limits.py`, `app/db/engine.py` | `tests/test_limits.py` | `openspec/specs/server-limits/spec.md` |
 | Game API | `app/api/routes.py`, `app/api/schemas.py`, `app/api/store.py` | `tests/test_api.py`; who may play: `tests/test_auth.py` | `openspec/specs/game/spec.md`, `openspec/specs/runs/spec.md` |
 | Saved runs | `app/api/saved.py`, `app/db/runs.py` | `tests/test_saved_runs.py`, `tests/test_db.py` | `openspec/specs/runs/spec.md`, `openspec/specs/game/spec.md` |
+| Live runs | `app/api/live.py`, `app/prompts/turns.py`, `app/llm/client.py` | `tests/test_live.py`, `tests/test_prompts.py`, `tests/test_llm.py` | `openspec/specs/live-ai/spec.md`, `openspec/specs/validation/spec.md` |
 | Leaderboard | `app/api/routes.py`, `app/api/saved.py`, `app/db/runs.py` | `tests/test_leaderboard.py`, `tests/test_db.py` | `openspec/specs/runs/spec.md` |
 | Medals | `app/game/medals.py`, `app/api/medals.py` | `tests/test_medals.py`, `tests/test_profile.py` | `openspec/specs/profile/spec.md` |
 | Profile and pictures | `app/api/profile.py`, `app/api/pictures.py`, `app/db/profiles.py` | `tests/test_profile.py`, `tests/test_db.py` | `openspec/specs/profile/spec.md` |

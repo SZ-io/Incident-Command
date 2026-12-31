@@ -4,7 +4,7 @@
 
 A 3-turn incident-response game, built with FastAPI and Postgres as a HIT course project. Code validates every turn and computes the score.
 
-**Now:** a browser game with accounts, login, saved runs, a leaderboard, medals, a profile page, a store, a story map and three offline stories, with no API key needed. **Planned:** turns written live by an AI (M3). See the [roadmap](docs/roadmap.md).
+**Now:** a browser game with accounts, login, saved runs, a leaderboard, medals, a profile page, a store, a story map and three offline stories, with no API key needed. With a key, it also offers live runs, where an AI writes each turn. **Planned:** a debrief written by the AI, and a daily limit for live runs (M3). See the [roadmap](docs/roadmap.md).
 
 ## How to play
 
@@ -17,6 +17,8 @@ You are the Incident Commander. Start the server ([Development](#development)), 
 5. **Leaderboard.** It shows the best run of each player, at most 20 players. If two scores are equal, the earlier run comes first. Every logged-in player sees the usernames, pictures, frames and displayed medals on it, but never the choices.
 6. **Medals and profile.** Finished runs earn medals, also runs from before the medals existed. One medal is a secret. On "Profile" you choose the medal and the picture that stand beside your name: one of eight ready-made pictures, one from the store, or your own. Anyone who has the random address of an uploaded picture can open it.
 7. **Store.** Finished runs earn points, also runs from before the store existed. An offline story pays only what you add to your best score in it. On "Store" you buy pictures and frames with them, in two presses. There are no refunds and no real money. Two more things are not for sale. Find out how to unlock them.
+
+8. **Live incident.** Only if the server has a [key](#live-mode). An AI writes each turn from your choices, so no two runs are the same. If it fails, "Try again" writes the same turn again, at most 3 times for each turn.
 
 The game has quiet sounds, and a few rare unlocks have an animation. "Mute sounds" in the menu turns the sounds off.
 
@@ -72,6 +74,25 @@ uv run ruff check .                    # lint
 ```
 
 The database is set by `DATABASE_URL` in `.env` (Postgres, for example Neon). If it is empty, a local SQLite file is used. The migration (`alembic upgrade head`) is required before the first run and after every update that adds a migration: without it, registering, logging in and saving runs fail.
+
+### Live mode
+
+**Live mode is not ready for a public server until [#26](https://github.com/SZ-io/Incident-Command/issues/26):** there is no limit for each player yet, so anybody with an account could use up the key.
+
+1. Create a key at [openrouter.ai](https://openrouter.ai/settings/keys) and set a credit limit of $5 on it. The game can't set this limit.
+2. Copy `.env.example` to `.env`, if you have none, and set `OPENROUTER_API_KEY`. Never commit `.env`.
+3. `OPENROUTER_MODEL` can stay empty. The default is `deepseek/deepseek-v4.1-flash`. Calls go only to providers that ask for at most $0.30 for a million input tokens and $1.20 for a million output tokens, so a more expensive model fails.
+4. Check the key and the model with one tiny real call. It costs a small part of a cent:
+
+   ```sh
+   uv run python -m app.llm
+   ```
+
+5. Start the server again. The list now has "Live incident" at the top. If not, the log says why.
+
+The AI does not always keep the rules. A rejected turn is written once more by itself, and after that the page offers "Try again". See the [real runs](docs/verification/M3-live-ai.md).
+
+A normal run costs at most about 1 cent. Without a key, everything else works as before.
 
 ## Docs
 

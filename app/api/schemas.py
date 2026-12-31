@@ -6,10 +6,10 @@ cannot leak. Lessons appear only in the debrief.
 
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.auth import PASSWORD_MAX, PASSWORD_MIN, USERNAME_PATTERN
 from app.game import MITRE_TECHNIQUES, Kind, Meters, Run, Turn, rank, rank_note, score
@@ -33,7 +33,18 @@ class LoginRequest(RequestBody):
 
 
 class StartRequest(RequestBody):
-    story_id: str
+    mode: Literal["live", "offline"] = "offline"
+    story_id: str | None = None
+
+    @model_validator(mode="after")
+    def only_an_offline_run_has_a_story(self) -> Self:
+        if (self.mode == "offline") != (self.story_id is not None):
+            raise ValueError("an offline run needs a story_id, and a live run has none")
+        return self
+
+
+class RetryRequest(RequestBody):
+    turn: Annotated[int, Field(strict=True, ge=1, le=3)]
 
 
 class ChoiceRequest(RequestBody):
@@ -89,6 +100,9 @@ class StorySummary(BaseModel):
 class StoryName(BaseModel):
     id: str | None  # None for a live run
     title: str | None  # None for a live run, or if the story was removed
+
+
+NO_STORY = StoryName(id=None, title=None)
 
 
 class MetersView(BaseModel):
@@ -174,15 +188,28 @@ class Result(BaseModel):
     debrief: Debrief | None  # None if the lessons of a saved run are not known
 
 
+class LiveView(BaseModel):
+    available: bool
+
+
+class FailureView(BaseModel):
+    """The next turn could not be written. The reason is only in the server's log."""
+
+    can_retry: bool
+    retries_left: int
+
+
 class RunView(BaseModel):
     id: UUID
     mode: Literal["live", "offline"]
-    status: Literal["playing", "finished"]
+    # Only a live run can be "writing" or "failed": its next turn is not there.
+    status: Literal["playing", "writing", "failed", "finished"]
     story: StoryName
     path: str
     meters: MetersView
-    turn: TurnView | None  # None when finished
-    result: Result | None  # None while playing
+    turn: TurnView | None  # only while playing
+    result: Result | None  # only when finished
+    failure: FailureView | None = None  # only when failed
 
 
 class SavedRunSummary(BaseModel):
@@ -297,17 +324,36 @@ def story_summary(story: Story) -> StorySummary:
     return StorySummary(id=story.id, title=story.title, intro=story.intro)
 
 
-def run_view(run: Run, story: Story, outcome: Outcome | None = None) -> RunView:
-    """A finished run needs its outcome."""
+def run_view(
+    run: Run,
+    story: Story | None,
+    outcome: Outcome | None = None,
+    failure: tuple[bool, int] | None = None,
+) -> RunView:
+    """`story` is None for a live run. A finished run needs its outcome. `failure` is for
+    a run that waits for a turn: can it be tried again, and how often.
+    """
+    if run.finished:
+        status = "finished"
+    elif run.waiting:
+        status = "failed" if failure else "writing"
+    else:
+        status = "playing"
+    name = StoryName(id=story.id, title=story.title) if story else NO_STORY
     return RunView(
         id=run.id,
         mode=run.mode,
-        status="finished" if run.finished else "playing",
-        story=StoryName(id=story.id, title=story.title),
+        status=status,
+        story=name,
         path=run.path,
         meters=meters_view(run.meters),
-        turn=None if run.finished else turn_view(run.turns[-1]),
+        turn=turn_view(run.turns[-1]) if status == "playing" else None,
         result=result_view(run, story, outcome) if run.finished else None,
+        failure=(
+            FailureView(can_retry=failure[0], retries_left=failure[1])
+            if status == "failed"
+            else None
+        ),
     )
 
 
@@ -334,9 +380,9 @@ def turn_view(turn: Turn) -> TurnView:
     )
 
 
-def result_view(run: Run, story: Story, outcome: Outcome) -> Result:
+def result_view(run: Run, story: Story | None, outcome: Outcome) -> Result:
     points = score(run.meters)
-    final = rank(points, story.money.get(run.path))
+    final = rank(points, money_cap(run, story))
     return Result(
         score=points,
         rank=final,
@@ -347,6 +393,11 @@ def result_view(run: Run, story: Story, outcome: Outcome) -> Result:
         unlocks=outcome.unlocks,
         debrief=debrief_view(run),
     )
+
+
+def money_cap(run: Run, story: Story | None) -> str | None:
+    """Only a stored story knows which of its paths lose money."""
+    return story.money.get(run.path) if story else None
 
 
 def debrief_view(run: Run) -> Debrief:

@@ -11,6 +11,8 @@ const HIGHLIGHT_MS = 280; // the chosen option stays lit at least this long
 const PAUSE_MS = 500; // a new screen ignores input, so a double click counts once
 const STEP_MS = 450; // each loading step
 const LOADED_MS = 300; // the finished loading screen, before Turn 1
+const ASK_MS = 1000; // between two questions whether a live turn is written
+const MAX_MISSED = 3; // questions in a row without an answer
 
 // The browser's copy of the rules in app/auth/accounts.py. A test compares them.
 const USERNAME = /^[A-Za-z0-9_]{3,20}$/;
@@ -40,6 +42,7 @@ let owner = null; // the username of the player of this run
 let access = null; // the last login screen that was shown
 let choiceFailed = false; // a choice got no answer and the run was not read since
 let busy = false; // a request is on its way
+let watched = 0; // raised to end watch(): only the one with this number goes on
 let addressChanged = false; // while busy, so the page of the address is not shown yet
 let loggedOut = false; // by the button, and nobody has logged in since
 let shownAt = 0;
@@ -71,16 +74,30 @@ function showRun(message) {
     });
     return;
   }
-  show(screens.warRoom(run, previous, message), {
+  if (run.status === "writing" && !run.path) {
+    const loading = screens.loading("live", true);
+    show(loading, { spoken: "Loading incident." });
+    loading.progress(loading.steps - 1);
+    watch(loading);
+    return;
+  }
+  const { writing, failed, warRoom } = screens;
+  const screen = { writing, failed }[run.status] ?? warRoom;
+  show(screen(run, previous, message), {
     spoken: message === "unreachable" ? "" : screens.spokenState(run, previous),
     isError: Boolean(message),
   });
+  if (run.status === "writing") watch();
 }
 
-/** The movement rule: `previous` is kept only if it is one choice behind `next`. */
-function accept(next, message) {
+/**
+ * Makes `next` the current run and saves it, without showing it. The movement rule:
+ * `previous` is kept only if it is one choice behind `next`.
+ */
+function keep(next) {
   if (!run || next.path !== run.path) {
-    const oneAhead = run && next.path.length === run.path.length + 1;
+    // Another tab can choose while this one still waits, so it has no turn to show.
+    const oneAhead = run?.turn && next.path.length === run.path.length + 1;
     previous = oneAhead && next.path.startsWith(run.path) ? run : null;
   }
   if (!next.path) startMeters = next.meters;
@@ -88,6 +105,10 @@ function accept(next, message) {
   owner = api.username();
   choiceFailed = false;
   save();
+}
+
+function accept(next, message) {
+  keep(next);
   showRun(message);
 }
 
@@ -98,7 +119,7 @@ function showLost() {
 
 function showFailure() {
   if (choiceFailed) showRun("unreachable");
-  else show(screens.offline(), { isError: true });
+  else show(screens.offline(undefined, undefined, run?.mode), { isError: true });
 }
 
 // The saved run, for a page refresh. Without sessionStorage the game still works.
@@ -121,7 +142,8 @@ function forget() {
 function restore() {
   try {
     const saved = JSON.parse(sessionStorage.getItem(SAVED));
-    if (saved.run.id && saved.run.story.id && typeof saved.run.path === "string") {
+    const isKnown = saved.run.story.id || saved.run.mode === "live";
+    if (saved.run.id && isKnown && typeof saved.run.path === "string") {
       ({ run, previous, start: startMeters = null, user: owner = null } = saved);
       return;
     }
@@ -133,9 +155,12 @@ function restore() {
 
 async function loadPicker() {
   try {
+    // Without an answer about live mode, the stories can still be played.
+    const isLive = api.liveMode().catch(() => false);
     const stories = await api.listStories();
+    const picker = screens.picker(stories, await isLive);
     forget();
-    show(screens.picker(stories));
+    show(picker);
   } catch {
     showFailure();
   }
@@ -156,6 +181,76 @@ async function playSteps(loading) {
   for (let done = 0; done < loading.steps; done++) {
     loading.progress(done);
     await wait(STEP_MS);
+  }
+}
+
+/**
+ * Asks for the run every second until its turn is written or has failed. It is not part of
+ * `busy`, so the menu works. Every action and every new address ends it. `loading` is the
+ * loading screen, if it is shown, and `steps` ends after its last step.
+ */
+async function watch(loading, steps) {
+  const mine = ++watched;
+  const isOver = () => mine !== watched;
+  let missed = 0;
+  while (true) {
+    await wait(ASK_MS);
+    if (isOver()) return;
+    let next;
+    try {
+      next = await api.readRun(run.id);
+      missed = 0;
+    } catch (error) {
+      if (isOver()) return;
+      if (error.status === 401) return loginEnded();
+      if (error.status === 404) return showLost();
+      missed += 1;
+      if (missed === MAX_MISSED) return showFailure();
+      continue;
+    }
+    if (isOver()) return;
+    if (next.status === "writing" && next.path === run.path) continue;
+    if (loading && next.status === "playing") {
+      await steps;
+      if (isOver()) return;
+      loading.progress(loading.steps);
+      await wait(LOADED_MS);
+      if (isOver()) return;
+    }
+    return accept(next);
+  }
+}
+
+/** The server has the run at once, and Turn 1 later. So it is saved before Turn 1. */
+async function startLive() {
+  const loading = screens.loading("live");
+  show(loading, { spoken: "Loading incident." });
+  effects.sound("start");
+  const steps = playSteps(loading);
+  try {
+    const next = await api.startRun();
+    forget();
+    keep(next);
+    screens.enableMenu(game);
+    watch(loading, steps);
+  } catch (error) {
+    if (error.status === 401) return loginEnded();
+    // 503 is also the answer of a busy server.
+    const isLive = error.status !== 503 || (await api.liveMode().catch(() => true));
+    if (isLive) show(screens.offline(undefined, undefined, "live"), { isError: true });
+    else show(screens.notLive(), { isError: true });
+  }
+}
+
+/** Writes the failed turn again. */
+async function again() {
+  try {
+    accept(await api.retryTurn(run.id, run.path.length + 1));
+  } catch (error) {
+    if (error.status === 401) loginEnded();
+    else if (error.status === 404) showLost();
+    else if (error.status === 409) await loadRun(); // another tab was faster
+    else showFailure();
   }
 }
 
@@ -353,6 +448,7 @@ async function wear(button) {
 // The address decides which page is shown. Buttons only change the address.
 
 function loadPage() {
+  watched += 1;
   const id = location.hash.match(ONE_RUN)?.[1];
   if (id) return openSaved(id);
   if (location.hash === RUNS) return openList("runs", api.listRuns, screens.myRuns);
@@ -481,8 +577,9 @@ function logOut() {
 }
 
 const actions = {
-  start: (button) => start(button.dataset.story),
+  start: ({ dataset: { mode, story } }) => (mode === "live" ? startLive() : start(story)),
   choose,
+  again,
   retry: loadPage,
   runs: () => go(RUNS),
   map: () => go(MAP),
@@ -553,6 +650,7 @@ function act(button) {
   if (button.dataset.act === "mute") return mute(button);
   if (busy || performance.now() - shownAt < PAUSE_MS) return;
   if (button.dataset.act === "ask") return askToBuy(button);
+  watched += 1;
   disableButtons();
   whileBusy(() => actions[button.dataset.act](button));
 }

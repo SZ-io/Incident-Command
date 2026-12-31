@@ -6,14 +6,15 @@ What exists now. Planned work is in [roadmap.md](roadmap.md); exact behaviour is
 
 | Path | Contents now |
 |---|---|
-| `app/main.py` | The FastAPI app: loads the stories and creates the run store at startup, creates the database places, adds the body limit, the routes of `app/api` and `app/web` and the app-wide 422 answer, serves the static files at `/static`, and has `GET /health` |
-| `app/api` | The seven game routes (`routes.py`) with the story map (`story_map.py`), the three account routes and the login check (`accounts.py`), the six profile routes (`profile.py`) with the medals as they are sent (`medals.py`) and the pictures, frames and upload checks (`pictures.py`), the four store routes and the steps of a purchase (`shop.py`), the limits on requests (`limits.py`), what they accept and return (`schemas.py`), the 422 answer (`errors.py`), the runs in memory (`store.py`), saving a finished run and reading its record (`saved.py`), and the rare unlocks of a run that has just finished (`rare.py`) |
+| `app/main.py` | The FastAPI app: loads the stories and creates the run store at startup, creates the database places, creates the client for the AI and the writer of live turns if there is a usable key and closes them at the end, sets up the log, adds the body limit, the routes of `app/api` and `app/web` and the app-wide 422 answer, serves the static files at `/static`, and has `GET /health` |
+| `app/api` | The nine game routes (`routes.py`) with the story map (`story_map.py`), the background writing of live turns (`live.py`), the three account routes and the login check (`accounts.py`), the six profile routes (`profile.py`) with the medals as they are sent (`medals.py`) and the pictures, frames and upload checks (`pictures.py`), the four store routes and the steps of a purchase (`shop.py`), the limits on requests (`limits.py`), what they accept and return (`schemas.py`), the 422 answer (`errors.py`), the runs in memory (`store.py`), saving a finished run and reading its record (`saved.py`), and the rare unlocks of a run that has just finished (`rare.py`) |
 | `app/auth` | Password hashing (`passwords.py`), and registration, login, logout and tokens (`accounts.py`) |
 | `app/game` | The turn format (`turn.py`), the turn validator (`validator.py`), the meters, score and rank, with the cap for lost money (`scoring.py`), the rules of one run (`run.py`), the medal rules (`medals.py`), the points of a run (`points.py`), and the items of the store with the rules of the two secrets (`items.py`) |
 | `app/db` | Engine and session (`engine.py`), tables (`models.py`), the queries for users and tokens (`accounts.py`) and for finished runs and the leaderboard (`runs.py`) and for the displayed medal, the picture, the frame and uploads (`profiles.py`) and for purchases (`purchases.py`), and Alembic migrations |
 | `app/stories` | The offline story loader (`loader.py`), which checks every turn with the validator from `app/game`, and three stories, `cicd-token-leak.json`, `mailbox-takeover.json` and `ransomware-clinic.json` |
 | `app/web` | The browser UI: `GET /` with its security headers, and the `no-cache` header of every file, so an update never runs with old files (`routes.py`), and the page, styles, scripts and fonts (`static/`) |
-| `app/llm`, `app/prompts` | Empty |
+| `app/llm` | The OpenRouter client with its settings and errors (`client.py`), and a manual check with one real call (`__main__.py`) ([ADR 0013](adr/0013-openrouter-client.md)) |
+| `app/prompts` | The prompt of a live turn (`turns.py`), built from the validator's own rules and limits, and the lists of companies, incidents and mistakes from which code picks |
 
 ## How the parts connect
 
@@ -49,12 +50,52 @@ sequenceDiagram
     end
 ```
 
+A live run uses the same routes, but no request waits for the AI ([ADR 0014](adr/0014-live-turns-in-the-background.md)). The picture shows Turn 1 and a choice whose turn is not ready yet.
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant R as Route (thread)
+    participant W as Writer (event loop)
+    participant O as OpenRouter
+    B->>R: POST /api/runs (mode live)
+    R->>W: start the draft of Turn 1
+    R-->>B: run, status writing
+    W->>O: prompt for Turn 1
+    loop every second
+        B->>R: GET /api/runs/{id}
+        R-->>B: status writing
+    end
+    O-->>W: turn
+    Note over W: The validator accepts it, or one automatic retry
+    B->>R: GET /api/runs/{id}
+    Note over R: Takes Turn 1 over, under the run's lock
+    R->>W: start the drafts for A, B and C
+    R-->>B: status playing, Turn 1
+    par at most 12 calls at once on the server
+        W->>O: Turn 2 after A
+    and
+        W->>O: Turn 2 after B
+    and
+        W->>O: Turn 2 after C
+    end
+    B->>R: POST /api/runs/{id}/choices (B)
+    R->>W: stop A and C
+    R-->>B: status playing with Turn 2 if B is ready, otherwise writing
+```
+
+- A **route** owns the run. It starts and stops drafts, and takes a finished turn over when it reads the run or handles a choice. It never waits for a task.
+- A **task** of the `Writer` makes the calls for one `Draft` and sets its turn or its failure. It never touches a run, a lock or the database.
+- `Places` allows 12 calls at once and serves a draft that a player waits for first.
+- `LiveRun` holds the drafts of one run, at most three, and what code picked for the run: the incident, the letters of the sound options and the ideas of the mistakes. It hangs on the run in `RunStore`. When the run is dropped, its calls are cancelled.
+- If both attempts fail, the status is `failed`, and `POST /api/runs/{id}/retry` starts a new draft. The second attempt of a draft gets the rejected turn to correct it, and a new draft gets only the list of faults.
+
 At startup, `app/main.py` loads every story, and the loader checks each turn with the validator. A bad story stops the app.
 
 Every request passes the limits in `app/api/limits.py` first ([ADR 0012](adr/0012-limits-on-requests.md)):
 
 1. `BodyLimit` reads the body before any route. More than 16 KB, or 300 KB for a picture upload, gets 413.
-2. A route that uses the database takes `DbSession`. It waits for one of 15 places, without holding a thread or a connection, and gets 503 after 5 seconds. The page files, `GET /health` and the list of stories need no place.
+2. A route that uses the database takes `DbSession`. It waits for one of 15 places, without holding a thread or a connection, and gets 503 after 5 seconds. The page files, `GET /health`, `GET /api/live` and the list of stories need no place.
 3. When the route is done, the connection and the place are given back, and only then is the answer sent.
 
 For each choice:
@@ -78,6 +119,7 @@ The browser UI is plain JavaScript without a build step ([ADR 0008](adr/0008-bro
 - `effects.js` has the sounds, the mute setting and the animations of rare unlocks. The setting is the only thing in `localStorage`, and a test allows no other key and no other script. An effect is named after how it moves, and the name, rule and drawing of an unlock come from the server.
 - `picture.js` prepares an upload: it cuts out the centered square, scales it to 256 by 256 and makes a JPEG. The page's Content-Security-Policy blocks `blob:` pictures, so the page shows an upload only from the server.
 - `app.js` decides from the address which page is shown: the game (`/`), My runs (`/#my-runs`), one saved run (`/#my-runs/<run ID>`), the leaderboard (`/#leaderboard`), the profile (`/#profile`), the store (`/#store`) or the story map (`/#story-map`). Buttons only change the address, so a refresh, Back and Forward work. These other pages never touch the run in progress. "Play" and "Back to the game" drop a finished run from the tab and open the story list.
+- `watch()` in `app.js` asks for a live run every second while its turn is being written. It does not block the menu. Every action and every new address ends it, and a late answer is ignored.
 - `app.js` also handles the login form, clicks, keys and moves between screens. It has a copy of the username and password rules, and a test compares it with `app/auth`. It keeps four things in `sessionStorage`, so they survive a refresh: the current run, the run before the last choice (for the meter movement), the starting meters (for the total changes in the debrief) and the run's owner. A change on the profile page or in the store shows the page that the server sends back, and `app.js` keeps no copy of it. It never sends a purchase again: after a lost reply it loads the store, which shows what is true. After a login, a run of another user is deleted before anything is shown.
 
 [mockup/screens.html](mockup/screens.html) is the approved design: open it in a browser to see the look and texts. It has no My runs, because it was added later. [mockup/leaderboard-menu-login.html](mockup/leaderboard-menu-login.html) is the approved design of the leaderboard, the menu and the login screen. [mockup/profile-medals.html](mockup/profile-medals.html) is the approved design of the medals, the pictures and the profile. [mockup/store.html](mockup/store.html) is the approved design of the store, with other words beside the balance. [mockup/story-map.html](mockup/story-map.html) is the approved design of the story map and the rare unlocks, with other words for three of the rules. All five files are references, not part of the app.

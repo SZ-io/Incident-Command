@@ -280,12 +280,17 @@ When the server rejects a choice because it is not for the current turn or the r
 - **AND** it shows the total changes since the start, even if this tab missed two or more choices
 
 ### Requirement: Lost run screen
-When the server no longer has the run, the UI SHALL show "This run is no longer available" and offer to start a new run of the same story or to choose a story.
+When the server no longer has the run, the UI SHALL show "This run is no longer available" and offer to start a new run of the same story, or a new live run after a live run, or to choose a story.
 
 #### Scenario: Server restarted
 - **WHEN** the server restarts after Turn 1 and the player makes a choice or refreshes the page
 - **THEN** the "This run is no longer available" screen is shown
 - **AND** "Start a new run" opens Turn 1 of the same story with the starting meters
+
+#### Scenario: Server restarted during a live run
+- **WHEN** the server restarts while Turn 2 of a live run is being written
+- **THEN** the "This run is no longer available" screen is shown at the next question of the page
+- **AND** "Start a new run" starts a new live run
 
 ### Requirement: Server cannot be reached
 When a request fails or gets no answer within 15 seconds, the UI SHALL show "Can't reach the server." and a "Try again" button. After a failed choice it SHALL add "Your choice may not have been counted." Trying again SHALL load the run and SHALL NOT send the choice again.
@@ -315,7 +320,7 @@ The UI SHALL show all story text as plain text and SHALL NOT run or render it as
 - **THEN** the response has a Content-Security-Policy that allows scripts only from the app itself, with no inline scripts
 
 ### Requirement: Loading screen
-Before Turn 1 of every new run, the UI SHALL show a loading screen with "Loading incident" for about two seconds, and for longer if the server has not replied yet. It SHALL NOT show 100% before the reply has arrived. If the start fails, the UI SHALL show the error at once. Opening a run that already exists SHALL NOT show the loading screen.
+Before Turn 1 of every new run, the UI SHALL show a loading screen with "Loading incident" for about two seconds, and for longer until Turn 1 is there. It SHALL NOT show 100% before that. If the start fails, the UI SHALL show the error at once. Opening a run that already exists SHALL NOT show the loading screen.
 
 #### Scenario: Fast reply
 - **WHEN** a player presses "Start incident" and the server replies within a few milliseconds
@@ -339,7 +344,7 @@ Before Turn 1 of every new run, the UI SHALL show a loading screen with "Loading
 - **THEN** the story list is loaded again and shown
 
 #### Scenario: Refresh during loading
-- **WHEN** a player refreshes the page while the loading screen is shown
+- **WHEN** a player refreshes the page while the loading screen of an offline run is shown
 - **THEN** the screen from before the start is shown again: the story list, the debrief or the lost run screen
 - **AND** the player can start a new run from there
 
@@ -355,6 +360,14 @@ Before Turn 1 of every new run, the UI SHALL show a loading screen with "Loading
 - **WHEN** the server answers the start request with not logged in
 - **THEN** the login screen is shown at once, without waiting for the two seconds
 - **AND** after the same user logs in, the screen from before the start is shown and no new run has started
+
+#### Scenario: Live run
+- **WHEN** Dana starts a live run and the AI needs 12 seconds for Turn 1
+- **THEN** the loading screen shows LIVE AI and stays at 75% until Turn 1 is ready, and Turn 1 follows
+
+#### Scenario: Refresh while Turn 1 of a live run is written
+- **WHEN** Dana refreshes the page on the loading screen of a live run that the server has started
+- **THEN** the loading screen of the same run is shown again, and no second run is started
 
 ### Requirement: Debrief screen
 When a run is finished, the UI SHALL show the rank, the score out of 100, the four final results, one "Lessons from your choices" list in turn order, the path, "Play again" and "Choose a story". Exposure SHALL be shown as "Low exposure", 100 minus the raw value. Each result SHALL show its total change since the start of the run with a plus or minus sign, and nothing when the change is 0. If the starting meters are not known, no change SHALL be shown. Without lessons, the UI SHALL say why.

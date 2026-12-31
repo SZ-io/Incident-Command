@@ -6,15 +6,22 @@ import pytest
 from helpers import LOG, make_turn, option
 from pydantic import ValidationError
 
-from app.game import MITRE_TECHNIQUES, TurnRejected, parse_turn, validate_turn
+from app.game import (
+    MAX_LENGTHS,
+    MITRE_TECHNIQUES,
+    TurnRejected,
+    parse_turn,
+    validate_turn,
+)
+from app.stories import load_stories
 
 
 def changes(*values: int) -> dict:
     return option("A", "x", *values)["effects"]
 
 
-def words(count: int) -> str:
-    return " ".join(["word"] * count)
+def words(count: int, characters: int = 0) -> str:
+    return " ".join(["word"] * count).ljust(characters, "x")
 
 
 def rejected(data: object, expected_turn: int = 2) -> set[str]:
@@ -178,14 +185,20 @@ def test_wrong_turn_number(number, expected):
 
 
 def test_longest_allowed_turn():
-    turn = make_turn("title", words(7))
-    turn["situation"] = words(59)
-    turn["logs"] = [LOG.ljust(160, "x")] * 4
+    turn = make_turn("title", words(7, 60))
+    turn["situation"] = words(59, 400)
+    turn["logs"] = [LOG.ljust(140, "x")] * 4
     for i, item in enumerate(turn["options"]):
-        item["text"] = f"{i} {words(13)}"
-        item["hint"] = words(9)
-        item["lesson"] = words(29)
+        item["text"] = f"{i} {words(17, 108)}"
+        item["hint"] = words(12, 70)
+        item["lesson"] = words(40, 220)
     validate_turn(turn, 2)
+    lengths = {"title": 60, "situation": 400, "text": 110, "hint": 70, "lesson": 220}
+    assert MAX_LENGTHS == lengths | {"log": 140}
+    assert {field: len(turn["options"][0][field]) for field in ("text", "hint")} == {
+        "text": 110,
+        "hint": 70,
+    }
 
 
 @pytest.mark.parametrize(
@@ -193,16 +206,66 @@ def test_longest_allowed_turn():
     [
         ("title", words(8)),
         ("situation", words(60)),
-        ("options.2.text", words(15)),
-        ("options.2.hint", words(10)),
-        ("options.2.lesson", words(30)),
+        ("options.2.text", words(19)),
+        ("options.2.hint", words(13)),
+        ("options.2.lesson", words(41)),
         ("logs", [LOG] * 2),
         ("logs", [LOG] * 5),
-        ("logs.0", LOG.ljust(161, "x")),
+        ("logs.0", LOG.ljust(141, "x")),
     ],
 )
 def test_over_a_length_limit(path, value):
     assert rejected(make_turn(path, value)) == {"length_limits"}
+
+
+@pytest.mark.parametrize(
+    ("path", "limit"),
+    [
+        ("title", 7),
+        ("situation", 59),
+        ("options.1.text", 18),
+        ("options.1.hint", 12),
+        ("options.1.lesson", 40),
+    ],
+)
+def test_one_word_too_many_names_the_count_and_the_limit(path, limit):
+    validate_turn(make_turn(path, words(limit)), 2)
+    with pytest.raises(TurnRejected) as caught:
+        validate_turn(make_turn(path, words(limit + 1)), 2)
+    [error] = caught.value.errors
+    assert error.rule == "length_limits"
+    assert error.path == path.replace(".1.", ".B.")
+    assert error.message == f"{limit + 1} words, at most {limit}"
+
+
+def test_a_rejection_holds_the_turn_only_if_its_format_is_right():
+    turn = make_turn("title", words(8))
+    with pytest.raises(TurnRejected) as caught:
+        validate_turn(turn, 2)
+    assert caught.value.turn.model_dump(mode="json") == turn
+    for bad in (json.dumps(turn | {"extra": 1}), "no JSON"):
+        with pytest.raises(TurnRejected) as caught:
+            parse_turn(bad, 2)
+        assert caught.value.turn is None
+
+
+@pytest.mark.parametrize(
+    ("path", "limit"),
+    [
+        ("title", 60),
+        ("situation", 400),
+        ("options.2.text", 110),
+        ("options.2.hint", 70),
+        ("options.2.lesson", 220),
+    ],
+)
+def test_few_words_but_too_many_characters(path, limit):
+    validate_turn(make_turn(path, words(3, limit)), 2)
+    with pytest.raises(TurnRejected) as caught:
+        validate_turn(make_turn(path, words(3, limit + 1)), 2)
+    [error] = caught.value.errors
+    assert error.rule == "length_limits"
+    assert error.message == f"{limit + 1} characters, at most {limit}"
 
 
 # Log line pattern
@@ -257,6 +320,15 @@ def test_ip_address_in_any_text(path):
         "used arn:aws:iam::123456789012:role/ci",
         "called std::string and a :: b",
         "read arn:aws:s3:::db01",
+        "on 2026-12-31",
+        "file 2026-12-31-02-44",
+        "file 12-31-02-44",
+        "from runner-07-02",
+        "call 555-01-42",
+        "paid 60,000 dollars",
+        "in 5-10-15 minutes",
+        "see the 3 dots",
+        "a row of 1-2-3-4-5",
     ],
 )
 def test_allowed_text(text):
@@ -289,6 +361,17 @@ def test_allowed_text(text):
         "203.0.\u200b113.7",
         "src:2001:db8::1",
         "peer:2001:db8::1.",
+        "ip-10-0-3-17",
+        "ip-10-0-3-17.ec2.internal:443",
+        "ec2-185-220-101-44",
+        "10_0_3_17",
+        "10-0_3-17",
+        "ip-203-0-113-7",
+        "ip-10-0-\u200b3-17",
+        "185 dot 220",
+        "185 dot 220 dot 101 dot 44",
+        "185 DOT  220",
+        "203 dot 0 dot 113 dot 7",
     ],
 )
 def test_unsafe_address(address):
@@ -296,17 +379,35 @@ def test_unsafe_address(address):
     assert rejected(make_turn("logs.0", line)) == {"safe_ip"}
 
 
+def test_every_stored_turn_passes():
+    turns = [turn for story in load_stories().values() for turn in story.turns.values()]
+    assert len(turns) == 39
+    for turn in turns:
+        validate_turn(turn.model_dump(mode="json"), turn.turn)
+
+
 # Allowed MITRE techniques
 
 
 def test_allowed_techniques():
-    allowed = {"T1078", "T1190", "T1195", "T1552", "T1530", "T1567", "T1486", "T1496"}
+    allowed = {
+        "T1078",
+        "T1190",
+        "T1195",
+        "T1552",
+        "T1530",
+        "T1567",
+        "T1486",
+        "T1496",
+    } | {"T1566"}
     assert set(MITRE_TECHNIQUES) == allowed
     for technique in allowed:
         validate_turn(make_turn("mitre", technique), 2)
 
 
-@pytest.mark.parametrize("technique", ["T1059", "T1552.001", "t1530", "T1530 "])
+@pytest.mark.parametrize(
+    "technique", ["T1059", "T1552.001", "T1566.002", "t1530", "T1530 "]
+)
 def test_other_technique(technique):
     assert rejected(make_turn("mitre", technique)) == {"mitre_technique"}
 
