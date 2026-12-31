@@ -9,4 +9,4 @@
 - If live AI fails, the player gets a retry button. The app never switches to an offline story silently.
 - Offline stories are written at build time and must pass the same validator.
 
-An offline run can be played in the browser with one of two stored stories. Live mode is not built.
+An offline run can be played in the browser with one of three stored stories. Live mode is not built.

@@ -4,7 +4,7 @@
 
 A 3-turn incident-response game, built with FastAPI and Postgres as a HIT course project. Code validates every turn and computes the score.
 
-**Now:** a browser game with accounts, login, saved runs, a leaderboard, medals, a profile page, a store and two offline stories, with no API key needed. **Planned:** turns written live by an AI (M3). See the [roadmap](docs/roadmap.md).
+**Now:** a browser game with accounts, login, saved runs, a leaderboard, medals, a profile page, a store and three offline stories, with no API key needed. **Planned:** turns written live by an AI (M3). See the [roadmap](docs/roadmap.md).
 
 ## How to play
 
@@ -40,7 +40,7 @@ You are the Incident Commander. Start the server ([Development](#development)), 
 
 **The profile**
 
-![Dana's profile: a picture in a green frame, Displaying: Good call, 2 runs, best score 90 and 7 of 9 medals. Below it all medals, with the locked ones grey, eight pictures and Upload your own](docs/images/profile.png)
+![Dana's profile: a picture in a green frame, Displaying: Good call, 4 runs, best score 90 and 8 of 10 medals. Below it all medals, with Casebook earned and the locked ones grey, eight pictures and Upload your own](docs/images/profile.png)
 
 **The store**
 

@@ -11,7 +11,7 @@ What exists now. Planned work is in [roadmap.md](roadmap.md); exact behaviour is
 | `app/auth` | Password hashing (`passwords.py`), and registration, login, logout and tokens (`accounts.py`) |
 | `app/game` | The turn format (`turn.py`), the turn validator (`validator.py`), the meters, score and rank, with the cap for lost money (`scoring.py`), the rules of one run (`run.py`), the medal rules (`medals.py`), the points of a run (`points.py`), and the items of the store with the rules of the two secrets (`items.py`) |
 | `app/db` | Engine and session (`engine.py`), tables (`models.py`), the queries for users and tokens (`accounts.py`) and for finished runs and the leaderboard (`runs.py`) and for the displayed medal, the picture, the frame and uploads (`profiles.py`) and for purchases (`purchases.py`), and Alembic migrations |
-| `app/stories` | The offline story loader (`loader.py`), which checks every turn with the validator from `app/game`, and two stories, `cicd-token-leak.json` and `mailbox-takeover.json` |
+| `app/stories` | The offline story loader (`loader.py`), which checks every turn with the validator from `app/game`, and three stories, `cicd-token-leak.json`, `mailbox-takeover.json` and `ransomware-clinic.json` |
 | `app/web` | The browser UI: `GET /` with its security headers, and the `no-cache` header of every file, so an update never runs with old files (`routes.py`), and the page, styles, scripts and fonts (`static/`) |
 | `app/llm`, `app/prompts` | Empty |
 
