@@ -18,10 +18,10 @@ First the format: valid JSON, all fields present, no extra fields, no blank text
 | Rule | A turn passes if |
 |---|---|
 | Turn number | It is the turn that was expected: 1, 2 or 3 |
-| Length | Title under 8 words, situation under 60, option text under 15, hint under 10, lesson under 30; 3-4 log lines of at most 160 characters |
+| Length | Title under 8 words, situation under 60, option text under 15, hint under 10, lesson under 30. In characters: title at most 60, situation 400, option text 110, hint 70, lesson 220. 3-4 log lines of at most 140 characters |
 | Log lines | Each looks like `[02:44:12] CRIT aws-iam: message` |
-| IP addresses | All are in 203.0.113.x or 198.51.100.x, which are reserved for examples. Invisible characters, other digits and other dots do not hide an address |
-| Attack technique | It is one of the 8 allowed MITRE ATT&CK techniques |
+| IP addresses | All are in 203.0.113.x or 198.51.100.x, which are reserved for examples. Invisible characters, other digits and other dots do not hide an address. Four numbers joined in a name, such as `ip-10-0-3-17`, and an address in words, such as "185 dot 220", are rejected too, even for an allowed address |
+| Attack technique | It is one of the 9 allowed MITRE ATT&CK techniques |
 | Meter changes | Each is from -25 to +25 |
 | Trade-off | Every option improves at least one meter and worsens at least one (lower exposure is better) |
 | Different options | No two options have the same text, and each pair differs by at least 10 points on some meter |

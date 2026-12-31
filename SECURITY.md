@@ -10,6 +10,13 @@ Please don't open a public issue for security problems. Contact the repository o
 
 API keys and database URLs are never committed. They are kept in environment variables.
 
+The key of OpenRouter (`OPENROUTER_API_KEY`) is used only in `app/llm` ([ADR 0013](docs/adr/0013-openrouter-client.md)):
+
+- It is sent only to `openrouter.ai`. Redirects and proxies from the environment are not used.
+- It is in no error, traceback or log line of the client. The same holds for the prompt and the answer. Tests check this for every kind of error.
+- A key with the wrong form gives a warning that does not show it.
+- Set a spend cap of $5 on the key at OpenRouter. The code can't do this.
+
 ## Passwords and logins
 
 - **Passwords** are stored only as Argon2id hashes (19 MiB of memory, 2 passes, 1 thread). At most 4 hashes run at once, so many logins together cannot fill the server's memory.

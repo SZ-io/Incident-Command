@@ -10,7 +10,7 @@ Milestones and issues from GitHub, as of 2026-12-31. GitHub is the source; every
 | M3 Live AI | AI-written turns and debrief with retry, prefetch, limits and key safety, then review 2. | In progress, 2 of 11 issues closed |
 | M4 Finish | Remaining fixes, deployment, docs and demo. | Started: the first part of #30. 0 of 5 issues closed |
 
-**Order of work from here:** #62 and #21 + #22 in parallel, #23 + #24, #25 + #26, #27 + #63, #29, and then the rest of M4.
+**Order of work from here:** #23 + #24 on the same branch as #21 + #22, #25 + #26, #27 + #63, #29, and then the rest of M4.
 
 ## M0 Setup
 
@@ -52,8 +52,8 @@ Milestones and issues from GitHub, as of 2026-12-31. GitHub is the source; every
 
 | Issue | Title | Status |
 |---|---|---|
-| [#21](https://github.com/SZ-io/Incident-Command/issues/21) | OpenRouter client | Open |
-| [#22](https://github.com/SZ-io/Incident-Command/issues/22) | Prompt and technique list. Its plan also decides two open gaps of the validator: a character limit and hidden forms of addresses ([details](verification/M2-accounts-and-data.md#open)) | Open |
+| [#21](https://github.com/SZ-io/Incident-Command/issues/21) | OpenRouter client | Open: built and tested with pretend answers ([ADR 0013](adr/0013-openrouter-client.md)). No real call yet, and the game does not use it yet |
+| [#22](https://github.com/SZ-io/Incident-Command/issues/22) | Prompt and technique list | Open: built and tested without an AI, and the game does not use it yet. The two open gaps of the validator ([details](verification/M2-accounts-and-data.md#open)) are closed: a character limit, and hidden forms of addresses |
 | [#23](https://github.com/SZ-io/Incident-Command/issues/23) | Live turns and retry | Open |
 | [#24](https://github.com/SZ-io/Incident-Command/issues/24) | Prefetch | Open |
 | [#25](https://github.com/SZ-io/Incident-Command/issues/25) | AI debrief | Open |

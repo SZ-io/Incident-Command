@@ -13,7 +13,8 @@ What exists now. Planned work is in [roadmap.md](roadmap.md); exact behaviour is
 | `app/db` | Engine and session (`engine.py`), tables (`models.py`), the queries for users and tokens (`accounts.py`) and for finished runs and the leaderboard (`runs.py`) and for the displayed medal, the picture, the frame and uploads (`profiles.py`) and for purchases (`purchases.py`), and Alembic migrations |
 | `app/stories` | The offline story loader (`loader.py`), which checks every turn with the validator from `app/game`, and three stories, `cicd-token-leak.json`, `mailbox-takeover.json` and `ransomware-clinic.json` |
 | `app/web` | The browser UI: `GET /` with its security headers, and the `no-cache` header of every file, so an update never runs with old files (`routes.py`), and the page, styles, scripts and fonts (`static/`) |
-| `app/llm`, `app/prompts` | Empty |
+| `app/llm` | The OpenRouter client with its settings and errors (`client.py`), and a manual check with one real call (`__main__.py`) ([ADR 0013](adr/0013-openrouter-client.md)). The game does not use it yet |
+| `app/prompts` | The prompt of a live turn (`turns.py`), built from the validator's own rules and limits, and the lists of companies and incidents from which code picks. The game does not use it yet |
 
 ## How the parts connect
 

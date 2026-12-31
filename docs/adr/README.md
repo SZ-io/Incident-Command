@@ -2,13 +2,13 @@
 
 One short file per important decision: context, decision, consequences. To change a decision, add a new record and mark the old one as replaced.
 
-0001 to 0007 were recorded on 2026-12-23, 0008 on 2026-12-28, 0009 and 0010 on 2026-12-29, 0011 on 2026-12-30, and 0012 on 2026-12-31.
+0001 to 0007 were recorded on 2026-12-23, 0008 on 2026-12-28, 0009 and 0010 on 2026-12-29, 0011 on 2026-12-30, and 0012 and 0013 on 2026-12-31.
 
 | # | Decision | In use now |
 |---|---|---|
 | [0001](0001-python-fastapi.md) | Python and FastAPI | Yes |
 | [0002](0002-neon-and-sqlite.md) | Neon Postgres, with SQLite locally | Yes. All tests run on SQLite, and those of the database also on Postgres 18 |
-| [0003](0003-code-validates-the-ai.md) | Code validates the AI | Validator and scoring; no AI yet |
+| [0003](0003-code-validates-the-ai.md) | Code validates the AI | Validator, scoring and the prompt; no live turns yet |
 | [0004](0004-live-and-offline-modes.md) | Live and offline modes | Offline only |
 | [0005](0005-render-hosting.md) | Host on Render | Not deployed |
 | [0006](0006-normal-merge.md) | Merge PRs with a normal merge | Yes |
@@ -18,3 +18,4 @@ One short file per important decision: context, decision, consequences. To chang
 | [0010](0010-public-addresses-for-uploaded-pictures.md) | Uploaded pictures at public random addresses | Yes |
 | [0011](0011-points-and-purchases.md) | Points worked out from runs, and purchases behind a lock | Yes |
 | [0012](0012-limits-on-requests.md) | Limits on requests, and no waiting while holding one | Limits; no AI yet |
+| [0013](0013-openrouter-client.md) | The OpenRouter client | Built and tested without a real call; the game does not use it yet |

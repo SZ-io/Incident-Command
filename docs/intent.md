@@ -27,7 +27,7 @@ Incident response means making quick decisions with no perfect answer: stopping 
 - Live AI runs with next-turn prefetch, one automatic retry, a retry button (at most 3 presses per turn, and 3 for the debrief) and an AI debrief
 - Offline mode, always available, with 2-3 stored stories, written with Claude Code at build time and checked by the validator
 - Four meters, score and rank, computed by code
-- 8 allowed MITRE ATT&CK techniques
+- 9 allowed MITRE ATT&CK techniques
 - A limit of 10 live runs per user per UTC day, and a $5 spend cap on the OpenRouter key
 - Retro "War Room" browser interface with a loading screen
 - A script that generates 30 turns for a quality test (pass: at least 27 valid on the first attempt) and manual review, with failure rates recorded in the docs
