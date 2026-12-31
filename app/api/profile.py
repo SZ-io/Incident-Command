@@ -7,7 +7,7 @@ The one public route serves an uploaded picture at its random address (ADR 0010)
 import secrets
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
 from app import db
 from app.game import standings, unlocks
@@ -27,7 +27,6 @@ from .pictures import (
     image_type,
     picture_choices,
     picture_view,
-    upload_body,
 )
 from .schemas import MedalChoice, PictureChoice, ProfileView
 
@@ -93,17 +92,18 @@ def change_picture(
     return profile_view(session, user)
 
 
-# `data` stands before `user`, so the body is read before the login check takes a
-# database connection. Slow uploads then cannot use up the connections.
+async def upload_body(request: Request) -> bytes:
+    """The whole body. BodyLimit has already checked its size."""
+    return await request.body()
+
+
 @router.put("/profile/upload", responses=NOT_LOGGED_IN | BAD_UPLOAD)
 def upload_picture(
-    data: Annotated[bytes | None, Depends(upload_body)],
+    data: Annotated[bytes, Depends(upload_body)],
     user: CurrentUser,
     session: DbSession,
 ) -> ProfileView:
     """The body is the picture itself. It replaces the last upload and is used at once."""
-    if data is None:
-        raise HTTPException(413, "the picture is larger than 300 KB")
     content_type = image_type(data)
     if content_type is None:
         raise HTTPException(415, "the picture must be PNG, JPEG or WebP")

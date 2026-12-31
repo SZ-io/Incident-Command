@@ -1,9 +1,12 @@
-"""Many requests at once (server-limits spec).
+"""Many requests at once, and requests that are too large (server-limits spec).
 
-Clients that never read their answer need a real server. They were checked by hand.
+Clients that never read their answer, and the memory of the server, need a real server.
+They were checked by hand.
 """
 
 import asyncio
+import json
+import logging
 import time
 from collections import Counter
 from collections.abc import Iterator
@@ -20,6 +23,10 @@ from app.db import MAX_CONNECTIONS
 from app.main import app
 
 BUSY = (503, {"detail": "the server is busy"})
+LARGE_REQUEST = (413, {"detail": "the request is larger than 16 KB"})
+LARGE_PICTURE = (413, {"detail": "the picture is larger than 300 KB"})
+UPLOAD = "/api/profile/upload"
+JPEG = b"\xff\xd8\xff"
 
 
 @pytest.fixture
@@ -53,6 +60,7 @@ def only(count: int) -> Iterator[asyncio.Semaphore]:
 
 def test_limits():
     assert (MAX_CONNECTIONS, limits.DATABASE_WAIT) == (15, 5)
+    assert (limits.BODY_MAX, limits.UPLOAD_MAX) == (16_384, 307_200)
 
 
 def test_the_pool_has_one_connection_for_each_place(client, database):
@@ -200,3 +208,93 @@ def test_cancelled_requests_give_their_place_back(client, dana, database):
 
     assert asyncio.run(cancel_all()) == 2
     assert database.pool.checkedout() == 0
+
+
+# Requests that are too large
+
+
+def pieces(body: bytes) -> Iterator[bytes]:
+    """With this as the content, a request declares no length."""
+    for start in range(0, len(body), 5000):
+        yield body[start : start + 5000]
+
+
+@pytest.mark.parametrize("declared", [True, False], ids=["declared", "no length"])
+@pytest.mark.parametrize(
+    ("method", "path", "limit", "accepted", "too_large"),
+    [
+        ("POST", "/api/login", 16_384, 422, LARGE_REQUEST),
+        ("POST", "/api/register", 16_384, 422, LARGE_REQUEST),
+        ("PUT", UPLOAD, 307_200, 401, LARGE_PICTURE),
+        ("GET", "/", 16_384, 200, LARGE_REQUEST),
+        ("POST", "/unknown", 16_384, 404, LARGE_REQUEST),
+    ],
+)
+def test_body_border(
+    client, caplog, method, path, limit, accepted, too_large, declared
+):
+    caplog.set_level(logging.DEBUG)
+    start = b'{"username": "Dana", "password": "secret7", "x": "'
+    headers = {"Content-Type": "application/json"}
+    for size in (limit, limit + 1):
+        body = start.ljust(size, b"x")
+        content = body if declared else pieces(body)
+        response = client.request(method, path, content=content, headers=headers)
+        assert "secret7" not in response.text + str(response.headers)
+        if size == limit:
+            assert response.status_code == accepted
+        else:
+            assert answer(response) == too_large
+    assert "secret7" not in caplog.text
+
+
+def test_a_login_of_the_largest_size_is_a_normal_login(client, dana):
+    body = b'{"username": "Dana", "password": "correct-horse"}'.ljust(16_384)
+    headers = {"Content-Type": "application/json"}
+    login = client.post("/api/login", content=body, headers=headers)
+    assert login.status_code == 200
+    login = client.post("/api/login", content=body + b" ", headers=headers)
+    assert answer(login) == LARGE_REQUEST
+
+
+@pytest.mark.parametrize("declared", [True, False], ids=["declared", "no length"])
+def test_upload_of_the_largest_size(client, dana, declared):
+    body = JPEG.ljust(307_200, b"x")
+    content = body if declared else pieces(body)
+    view = client.put(UPLOAD, content=content, headers=dana).json()
+    assert client.get(view["picture"]["url"]).content == body
+
+
+def call(path: str, length: str | None, chunks: Iterator[bytes]) -> tuple:
+    """Call the app without a server, which would check the length itself. Returns the
+    status, the answer, and how many pieces the app read.
+    """
+    sent, reads = [], []
+
+    async def receive():
+        reads.append(1)
+        return {"type": "http.request", "body": next(chunks), "more_body": True}
+
+    async def send(message):
+        sent.append(message)
+
+    headers = {} if length is None else {"content-length": length}
+    asyncio.run(app(scope_of(path, headers, "POST"), receive, send))
+    body = b"".join(message.get("body", b"") for message in sent)
+    return sent[0]["status"], json.loads(body), len(reads)
+
+
+@pytest.mark.parametrize(
+    ("path", "too_large", "reads"),
+    [("/api/login", LARGE_REQUEST, 17), (UPLOAD, LARGE_PICTURE, 301)],
+)
+def test_a_false_length(path, too_large, reads):
+    def endless() -> Iterator[bytes]:
+        while True:
+            yield b"x" * 1024
+
+    # Refused at once: not one piece is read.
+    assert call(path, str(300 * 1024 * 1024), endless()) == (*too_large, 0)
+    # Too small or missing: reading stops at the first piece over the limit.
+    assert call(path, "10", endless()) == (*too_large, reads)
+    assert call(path, None, endless()) == (*too_large, reads)

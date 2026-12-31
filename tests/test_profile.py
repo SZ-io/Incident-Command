@@ -4,7 +4,6 @@
 These tests use a migrated database and real tokens.
 """
 
-import asyncio
 import json
 from collections.abc import Iterator
 from uuid import uuid4
@@ -22,7 +21,7 @@ from helpers import (
 from sqlalchemy import event, func, select
 from sqlalchemy.orm import Session
 
-from app.api.pictures import UPLOAD_MAX, upload_body
+from app.api.limits import UPLOAD_MAX
 from app.db import Upload
 from app.main import app
 
@@ -334,19 +333,6 @@ def test_upload_size_border(client, dana):
     assert client.get(response.json()["picture"]["url"]).content == largest
 
 
-def test_a_large_body_is_not_read_to_its_end():
-    chunk, sent = b"x" * 100_000, []
-
-    class Body:
-        async def stream(self):
-            for _ in range(1000):
-                sent.append(chunk)
-                yield chunk
-
-    assert asyncio.run(upload_body(Body())) is None
-    assert len(sent) == 4
-
-
 @pytest.mark.parametrize(
     "data",
     [
@@ -425,11 +411,16 @@ def test_every_route_needs_a_login(client, database):
         choose_picture(client, None, "robot"),
         upload(client, None, PNG),
         upload(client, None, b"text"),
-        upload(client, None, b"x" * 400_000),  # 401 comes before 413
+        upload(client, None, b"x" * 307_200),
         remove_upload(client, None),
     ]
     for response in responses:
         assert answer(response) == NOT_LOGGED_IN
+    assert stored(database) == []
+
+
+def test_size_is_checked_before_the_login(client, database):
+    assert answer(upload(client, None, b"x" * 307_201)) == TOO_LARGE
     assert stored(database) == []
 
 

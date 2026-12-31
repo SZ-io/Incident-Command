@@ -17,6 +17,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="Incident-Command", lifespan=lifespan)
+app.add_middleware(api.BodyLimit)
 app.add_exception_handler(RequestValidationError, api.invalid_request)
 app.include_router(api.accounts_router)
 app.include_router(api.router)

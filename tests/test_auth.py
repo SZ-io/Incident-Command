@@ -215,7 +215,7 @@ class CountingHasher:
         ("Da\0na", PASSWORD),
         ("Dana\n", PASSWORD),
         ("Dana", "short"),
-        ("Dana", "a" * 100_000),
+        ("Dana", "a" * 10_000),
     ],
 )
 def test_unknown_username_looks_like_a_wrong_password(
