@@ -5,6 +5,11 @@ for name in [name for name in os.environ if name.startswith("PG")]:
     del os.environ[name]
 # Set before any app code runs, so tests never use DATABASE_URL from .env.
 os.environ["DATABASE_URL"] = "sqlite://"
+# The same for the key and the model: no test can make a real AI call.
+os.environ["OPENROUTER_API_KEY"] = ""
+os.environ["OPENROUTER_MODEL"] = ""
+
+import socket
 
 import pytest
 from alembic import command
@@ -53,6 +58,28 @@ def empty_postgres(server: URL) -> URL:
         connection.execute(text(f"CREATE DATABASE {TEST_DATABASE}"))
     admin.dispose()
     return server.set(database=TEST_DATABASE)
+
+
+@pytest.fixture(autouse=True)
+def no_connections(monkeypatch):
+    """No test opens a network connection. One that tries fails, also if the code under
+    test hides the error. Postgres is not affected: its driver has its own connections.
+    """
+    tried = []
+
+    def refuse(*address, **_):
+        tried.append(address)
+        raise OSError("a test must not open a network connection")
+
+    def connect(self, address):
+        refuse(address)
+
+    monkeypatch.setattr(socket, "getaddrinfo", refuse)
+    monkeypatch.setattr(socket.socket, "connect", connect)
+    monkeypatch.setattr(socket.socket, "connect_ex", connect)
+    yield
+    if tried:
+        pytest.fail(f"the test tried to open a network connection: {tried}")
 
 
 @pytest.fixture(autouse=True)
