@@ -4,7 +4,7 @@
 
 A 3-turn incident-response game, built with FastAPI and Postgres as a HIT course project. Code validates every turn and computes the score.
 
-**Now:** a browser game with accounts, login, saved runs, a leaderboard, medals, a profile page, a store and three offline stories, with no API key needed. **Planned:** turns written live by an AI (M3). See the [roadmap](docs/roadmap.md).
+**Now:** a browser game with accounts, login, saved runs, a leaderboard, medals, a profile page, a store, a story map and three offline stories, with no API key needed. **Planned:** turns written live by an AI (M3). See the [roadmap](docs/roadmap.md).
 
 ## How to play
 
@@ -13,10 +13,12 @@ You are the Incident Commander. Start the server ([Development](#development)), 
 1. **Three turns.** Read the situation and the logs, then choose A, B or C with a click or a key. A choice is final.
 2. **Four meters.** Every option improves at least one meter and worsens at least one. High uptime, evidence and speed are good; low exposure is good.
 3. **Score and rank.** The score is the average of the four results, with exposure counted as 100 minus the meter. S from 90, A from 75, B from 60, C below 60. If your choices lose money, the rank is at most C, and if the money may be lost, at most B. The debrief gives the lesson of each choice.
-4. **My runs.** Every finished run is saved. "My runs", in the menu above every screen, lists yours, and "Open" shows the result and lessons again. Nobody else can open them.
+4. **My runs.** Every finished run is saved. "My runs", in the menu above every screen, lists yours, and "Open" shows the result and lessons again. Nobody else can open them. "Story map" shows which of the 27 endings of each story you have found.
 5. **Leaderboard.** It shows the best run of each player, at most 20 players. If two scores are equal, the earlier run comes first. Every logged-in player sees the usernames, pictures, frames and displayed medals on it, but never the choices.
 6. **Medals and profile.** Finished runs earn medals, also runs from before the medals existed. One medal is a secret. On "Profile" you choose the medal and the picture that stand beside your name: one of eight ready-made pictures, one from the store, or your own. Anyone who has the random address of an uploaded picture can open it.
 7. **Store.** Finished runs earn points, also runs from before the store existed. An offline story pays only what you add to your best score in it. On "Store" you buy pictures and frames with them, in two presses. There are no refunds and no real money. Two more things are not for sale. Find out how to unlock them.
+
+The game has quiet sounds, and a few rare unlocks have an animation. "Mute sounds" in the menu turns the sounds off.
 
 **Creating an account**
 
@@ -24,7 +26,7 @@ You are the Incident Commander. Start the server ([Development](#development)), 
 
 **The war room, turn 1**
 
-![War room with the menu above it: Play, My runs, Leaderboard, Profile, Store, the username and log out. Below it four meters, the situation, log lines and options A, B and C](docs/images/war-room.png)
+![War room with the menu above it: Play, My runs, Leaderboard, Profile, Store, the username, mute and log out. Below it four meters, the situation, log lines and options A, B and C](docs/images/war-room.png)
 
 **After choosing A: how much each meter moved**
 
@@ -37,6 +39,10 @@ You are the Incident Commander. Start the server ([Development](#development)), 
 **My runs**
 
 ![My runs with two finished runs, each with its rank, score, story, time, path and an Open button](docs/images/my-runs.png)
+
+**The story map**
+
+![The story map of Mailbox takeover with 11 of 27 endings found: a tree with the rank on each found ending and a question mark on the others, and a window with the three choices that led to rank S](docs/images/story-map.png)
 
 **The profile**
 

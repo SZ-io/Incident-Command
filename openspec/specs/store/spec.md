@@ -209,6 +209,15 @@ For a secret that the user has not unlocked, the server SHALL send only "???" an
 - **WHEN** Dana has unlocked The boss but not Legend frame, and asks for the store
 - **THEN** it holds The boss with its rule "Get fired in 3 different ways" and its drawing, and "???" for the frame
 
+#### Scenario: Just unlocked
+- **WHEN** Dana's third different run with rank C unlocks The boss
+- **THEN** the answer to its last choice holds the name, the rule, the drawing and a neutral effect name
+- **AND** the answers of Dana's first two runs held none of them
+
+#### Scenario: Page files
+- **WHEN** every page, script, style and drawing that the server gives to any visitor is searched
+- **THEN** none holds the name or the rule of either secret, also not in a comment, a class or a name in the code
+
 ### Requirement: Secret used by another player
 When a player uses a secret picture or frame, everybody SHALL see it. Its name SHALL stay "???" for a user who has not unlocked it, also for screen readers.
 

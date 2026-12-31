@@ -220,10 +220,10 @@ The browser SHALL keep the login for the current tab only. A refresh SHALL NOT e
 - **THEN** the login screen is shown, not "Can't reach the server."
 
 ### Requirement: Menu
-Every screen of a logged-in player SHALL show a menu with, in this order, "Play", "My runs", "Leaderboard", "Profile", "Store", a badge with the user's picture or the first letter of the username, the username and a "Log out" button. The login screen SHALL show no menu. The menu SHALL mark the page that is open, for the eye and for screen readers. An opened saved run SHALL count as "My runs". While a request is on its way, every button of the menu SHALL be disabled.
+Every screen of a logged-in player SHALL show a menu with, in this order, "Play", "My runs", "Leaderboard", "Profile", "Store", a badge with the user's picture or the first letter of the username, the username, a "Mute sounds" button and a "Log out" button. The login screen SHALL show no menu. The menu SHALL mark the page that is open, for the eye and for screen readers. An opened saved run SHALL count as "My runs". While a request is on its way, only "Mute sounds" SHALL work.
 
 #### Scenario: Every screen
-- **WHEN** Dana is on the story list, the loading screen, a turn, the debrief, the lost run screen, "My runs", an opened saved run, the leaderboard, the profile, the store or "Can't reach the server."
+- **WHEN** Dana is on the story list, the loading screen, a turn, the debrief, the lost run screen, "My runs", an opened saved run, the leaderboard, the profile, the store, the story map or "Can't reach the server."
 - **THEN** the menu is shown above it, with "Dana"
 
 #### Scenario: Play during a run
@@ -235,8 +235,8 @@ Every screen of a logged-in player SHALL show a menu with, in this order, "Play"
 - **THEN** the story list is shown
 
 #### Scenario: Current page
-- **WHEN** Dana opens "My runs" and then one of the runs
-- **THEN** on both pages "My runs", and no other button, is marked as the current page
+- **WHEN** Dana opens "My runs", then one of the runs, and then the story map
+- **THEN** on all three pages "My runs", and no other button, is marked as the current page
 
 #### Scenario: Long name on a phone
 - **WHEN** a user with a 20-character username plays on a screen 360 pixels wide
@@ -244,11 +244,11 @@ Every screen of a logged-in player SHALL show a menu with, in this order, "Play"
 
 #### Scenario: Long name on a computer
 - **WHEN** a user with a 20-character username plays on a screen of any width above that of a phone
-- **THEN** the menu stays in one line, and a name that does not fit is shortened with "…"
+- **THEN** the menu stays in one line, and a name that does not fit is shortened with "…", but at least 60 pixels of it are visible
 
 #### Scenario: Request on its way
 - **WHEN** a choice is being sent or the loading screen is shown
-- **THEN** every button of the menu is disabled until the reply is shown
+- **THEN** every button of the menu except "Mute sounds" is disabled until the reply is shown
 
 #### Scenario: Picture in the badge
 - **WHEN** Dana chooses Robot on the profile page and then opens the leaderboard
@@ -295,6 +295,11 @@ When the server says that the player is not logged in, the browser SHALL delete 
 - **WHEN** Dana's token has expired, and Dana opens or refreshes the store, buys an item or uses one
 - **THEN** the login screen is shown with the message
 - **AND** after the next login the store of the user who logged in is shown, nothing was bought, and the rejected request is not repeated
+
+#### Scenario: On the story map
+- **WHEN** Dana's token has expired, and Dana opens or refreshes the story map
+- **THEN** the login screen is shown with the message
+- **AND** after the next login the map of the user who logged in is shown
 
 ### Requirement: Logging out in the browser
 Pressing "Log out" SHALL at once delete the login, the picture, the frame and the saved run from the tab and show the login screen at the address of the game, without a confirm step and without waiting for the server. While another request is on its way, "Log out" SHALL be disabled.
@@ -344,8 +349,12 @@ On a phone, the menu SHALL show icons without words and leave out the username, 
 
 #### Scenario: Icons only
 - **WHEN** Dana opens the leaderboard on a screen 360 pixels wide
-- **THEN** the menu shows an icon for each page, the badge with Dana's picture or "D" and an icon for logging out, and no words
-- **AND** a screen reader reads "Play", "My runs", "Leaderboard", "Profile", "Store", the names of the picture and the frame if there are any, "Dana" and "Log out"
+- **THEN** the menu shows an icon for each page, the badge with Dana's picture or "D", an icon for the sounds and an icon for logging out, and no words
+- **AND** a screen reader reads "Play", "My runs", "Leaderboard", "Profile", "Store", the names of the picture and the frame if there are any, "Dana", "Mute sounds" and "Log out"
+
+#### Scenario: Widest menu
+- **WHEN** a user whose picture is in the widest frame opens any page on a screen 360 pixels wide
+- **THEN** all seven buttons and the badge are in one line, none covers another, and the page does not scroll sideways
 
 ### Requirement: Login tabs and scene
 Two tabs, "Log in" and "Create account", SHALL switch the mode and show which one is open, also to screen readers. A scene with the name of the game SHALL stand beside the form, and above it on a phone.

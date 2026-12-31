@@ -17,6 +17,7 @@ from helpers import (
     login,
     new_login,
     play,
+    read_later,
 )
 from sqlalchemy import event, select, text
 from sqlalchemy.exc import OperationalError
@@ -512,8 +513,8 @@ def test_points_of_a_run_stay_the_same(client, dana):
     assert store(client, dana)["balance"] == 90
     with TestClient(app) as restarted:  # from the record
         for run in (first, second):
-            assert result_of(client, dana, run["id"]) == run["result"]
-            assert result_of(restarted, dana, run["id"]) == run["result"]
+            assert result_of(client, dana, run["id"]) == read_later(run)["result"]
+            assert result_of(restarted, dana, run["id"]) == read_later(run)["result"]
 
 
 def test_points_of_better_and_worse_runs(client, dana, database):
@@ -533,7 +534,7 @@ def test_only_the_run_that_unlocks_a_secret_shows_it(client, dana):
     assert secrets == [[], [], [BOSS_RESULT], []]
     with TestClient(app) as restarted:
         again = [result_of(restarted, dana, run["id"]) for run in runs]
-    assert again == [run["result"] for run in runs]
+    assert again == [read_later(run)["result"] for run in runs]
 
 
 def test_a_medal_and_a_secret_in_one_run(client, dana, database):

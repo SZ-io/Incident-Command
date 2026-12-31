@@ -138,6 +138,13 @@ def finished(database, username: str, score: int, minutes: int = 0, **changes) -
         return str(run.id)
 
 
+def read_later(run: dict) -> dict:
+    """The last answer of a run as every later answer gives it: rare unlocks come once."""
+    if run["result"] is None:
+        return run
+    return run | {"result": run["result"] | {"unlocks": []}}
+
+
 def play(client, headers, path: str, story_id: str = STORY_ID) -> dict:
     """The last answer of a new run with these choices."""
     response = client.post("/api/runs", json={"story_id": story_id}, headers=headers)

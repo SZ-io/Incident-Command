@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from helpers import at_the_same_moment
+from helpers import at_the_same_moment, read_later
 
 from app.api import RunNotFound, RunStore, current_user
 from app.db import Base, Session, User
@@ -254,7 +254,7 @@ def test_check_10_a_a_c_without_a_key(client, monkeypatch):
     }
     assert (last["result"]["score"], last["result"]["rank"]) == (90, "S")
     # The debrief can be loaded again.
-    assert read(client, last["id"]) == last
+    assert read(client, last["id"]) == read_later(last)
 
 
 def test_debrief_follows_the_path(client):
@@ -295,7 +295,7 @@ def test_rejected_choice_leaves_the_run_unchanged(client, path, turn, option, st
     response = choose(client, before["id"], turn, option)
     assert response.status_code == status
     assert response.json().keys() == {"detail"}
-    assert read(client, before["id"]) == before
+    assert read(client, before["id"]) == read_later(before)
 
 
 def test_unexpected_field_in_a_choice(client):
@@ -362,7 +362,8 @@ def test_no_effects_and_no_early_lessons(client, path):
 def test_check_8_same_path_same_result(client):
     first, second = play(client, "AAC")[-1], play(client, "AAC")[-1]
     assert first["id"] != second["id"]
-    # Only the first of them can earn a medal.
+    # Only the first of them can earn a medal, and one of these is rare.
+    assert first["result"].pop("unlocks") and not second["result"].pop("unlocks")
     assert first["result"].pop("medals") and not second["result"].pop("medals")
     points = [run["result"].pop("points") for run in (first, second)]
     assert points == [90, 0]

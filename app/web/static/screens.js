@@ -26,7 +26,7 @@ const MENU = [
   { act: "store", icon: "bag", text: "Store" },
 ];
 
-const SVG = "http://www.w3.org/2000/svg"; // a name, not an address: nothing is loaded
+export const SVG = "http://www.w3.org/2000/svg"; // a name, not an address: nothing is loaded
 const ICONS = {
   play: "M6 4l13 8-13 8z",
   clock: "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 7v5l3 2",
@@ -35,11 +35,13 @@ const ICONS = {
   lock: "M7 11h10a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2zM8 11V8a4 4 0 0 1 8 0v3",
   bag: "M5 8h14l1 12H4zM9 8a3 3 0 0 1 6 0",
   exit: "M14 4H5v16h9M10 12h11M17 8l4 4-4 4",
+  sound: "M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 0 1 0 6M19 6a8.500 8.500 0 0 1 0 12",
+  silent: "M4 9v6h4l5 4V5L8 9zM16.500 9.500l5 5M21.500 9.500l-5 5",
 };
 const BRAND = "M16 2l12 5v9c0 7-5 11-12 14C9 27 4 23 4 16V7zM9 17h4l2-6 3 10 2-4h3";
 
 /** An element with a class and children. Strings become plain text, never HTML. */
-function el(tag, className, ...children) {
+export function el(tag, className, ...children) {
   const node = document.createElement(tag);
   if (className) node.className = className;
   for (const child of children) {
@@ -62,13 +64,13 @@ function button(className, act, data, ...children) {
 }
 
 /** The element that gets the focus when its screen appears. */
-function focusTarget(node) {
+export function focusTarget(node) {
   node.tabIndex = -1;
   node.dataset.focus = "";
   return node;
 }
 
-function hidden(node) {
+export function hidden(node) {
   node.setAttribute("aria-hidden", "true");
   return node;
 }
@@ -94,7 +96,7 @@ const modeBadge = (mode) =>
   el("span", "badge", mode === "live" ? "LIVE AI" : "OFFLINE");
 
 /** `mode` is the run mode, or null for no badge. */
-function topBar(mode, right, name = "INCIDENT COMMAND // WAR ROOM") {
+export function topBar(mode, right, name = "INCIDENT COMMAND // WAR ROOM") {
   const badge = mode && modeBadge(mode);
   return el(
     "header",
@@ -112,7 +114,7 @@ function namedButton(className, act, name, ...children) {
 }
 
 /** A picture. Leave out `alt` if its name stands beside it. */
-function image(className, url, alt = "") {
+export function image(className, url, alt = "") {
   const node = el("img", className);
   node.src = url;
   node.alt = alt;
@@ -123,7 +125,7 @@ function image(className, url, alt = "") {
  * The player's picture in its frame. Without a picture, or if it cannot be loaded, the
  * first letter. `frame` is null for none. Its ID is the class of its style.
  */
-function avatar(username, picture, frame) {
+export function avatar(username, picture, frame) {
   const letter = hidden(el("span", "letter", username[0].toUpperCase()));
   let face = letter;
   if (picture) {
@@ -135,8 +137,17 @@ function avatar(username, picture, frame) {
   return el("span", `avatar framed ${frame.id}`, face, name);
 }
 
-/** Above every screen of a logged-in player. `page` is the `act` of the open page. */
-function menu({ username, picture, frame }, page = "game", disabled = false) {
+/** Shows whether the sounds are off. The name of the button stays the same. */
+export function showMuted(node, muted) {
+  node.setAttribute("aria-pressed", String(muted));
+  node.replaceChildren(icon(muted ? "silent" : "sound"));
+}
+
+/**
+ * Above every screen of a logged-in player. `page` is the `act` of the open page. The
+ * mute button always works.
+ */
+function menu({ username, picture, frame, muted }, page = "game", disabled = false) {
   const pages = MENU.map((item) => {
     const words = el("span", "text", item.text);
     const node = namedButton("tab", item.act, item.text, icon(item.icon), words);
@@ -145,6 +156,8 @@ function menu({ username, picture, frame }, page = "game", disabled = false) {
   });
   const logOut = namedButton("out", "logout", "Log out", icon("exit"));
   for (const node of [...pages, logOut]) node.disabled = disabled;
+  const mute = namedButton("out mute", "mute", "Mute sounds");
+  showMuted(mute, muted);
   const name = el("span", "name", username);
   name.title = username;
   const words = el("span", "", "INCIDENT", el("br"), "COMMAND");
@@ -153,7 +166,7 @@ function menu({ username, picture, frame }, page = "game", disabled = false) {
     "menu",
     hidden(el("span", "logo", brand(), words)),
     el("div", "pages", ...pages),
-    el("div", "user", avatar(username, picture, frame), name, logOut),
+    el("div", "user", avatar(username, picture, frame), name, mute, logOut),
   );
   bar.ariaLabel = "Main";
   return bar;
@@ -432,6 +445,9 @@ export function access(mode, { username, password, message } = {}) {
   };
 }
 
+/** On the story list and on My runs. */
+const mapButton = () => button("go alt", "map", {}, "Story map");
+
 export function picker(stories) {
   const story = ({ id, title, intro }) =>
     el(
@@ -458,6 +474,7 @@ export function picker(stories) {
           "brief",
           el("p", "label g", "WHAT YOU ARE SCORED ON"),
           el("dl", "", ...about),
+          mapButton(),
         ),
       ),
     ],
@@ -742,7 +759,7 @@ export function myRuns(runs) {
         "runs",
         focusTarget(el("h2", "", "My runs")),
         ...(runs.length ? list : [empty]),
-        el("div", "acts", button("go alt", "game", {}, "Back to the game")),
+        el("div", "acts", button("go alt", "game", {}, "Back to the game"), mapButton()),
       ),
     ],
   };

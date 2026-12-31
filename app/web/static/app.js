@@ -1,6 +1,8 @@
 // The game flow: the page of the address, the login form, the saved run, clicks and keys.
 
 import * as api from "./api.js";
+import * as effects from "./effects.js";
+import { storyMap } from "./map.js";
 import { prepare } from "./picture.js";
 import * as screens from "./screens.js";
 
@@ -20,6 +22,7 @@ const RUNS = "#my-runs";
 const LEADERBOARD = "#leaderboard";
 const PROFILE = "#profile";
 const STORE = "#store";
+const MAP = "#story-map";
 const ONE_RUN = /^#my-runs\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i;
 
 const LOGIN_ENDED = "Your login has ended. Log in again to continue.";
@@ -46,12 +49,14 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Showing a screen
 
+const currentUser = () => ({
+  username: api.username(),
+  picture: api.picture(),
+  frame: api.frame(),
+});
+
 function show(screen, { spoken = "", isError = false } = {}) {
-  const user = {
-    username: api.username(),
-    picture: api.picture(),
-    frame: api.frame(),
-  };
+  const user = { ...currentUser(), muted: effects.isMuted() };
   screens.show(game, screen, isError || !firstScreen, user);
   status.textContent = spoken;
   firstScreen = false;
@@ -158,6 +163,7 @@ async function playSteps(loading) {
 async function start(storyId) {
   const loading = screens.loading();
   show(loading, { spoken: "Loading incident." });
+  effects.sound("start");
   try {
     const [next] = await Promise.all([api.startRun(storyId), playSteps(loading)]);
     loading.progress(loading.steps);
@@ -173,13 +179,25 @@ async function start(storyId) {
   }
 }
 
+/** Only for a run that has just finished. The server sends `unlocks` once. */
+function celebrate({ unlocks, medals }) {
+  if (addressChanged) return; // the player has left the game
+  if (unlocks.length) effects.play(unlocks, currentUser());
+  else if (medals.length) effects.sound("medal");
+}
+
 async function choose(button) {
   button.classList.add("on");
+  effects.sound("choice");
   const [reply] = await Promise.allSettled([
     api.choose(run.id, run.turn.number, button.dataset.option),
     wait(HIGHLIGHT_MS),
   ]);
-  if (reply.status === "fulfilled") return accept(reply.value);
+  if (reply.status === "fulfilled") {
+    accept(reply.value);
+    if (run.result) celebrate(run.result);
+    return;
+  }
   const { status: code } = reply.reason;
   if (code === 401) return loginEnded("That choice was not counted.");
   if (code === 404) return showLost();
@@ -191,8 +209,8 @@ async function choose(button) {
 
 const loadCurrent = () => (run ? loadRun() : loadPicker());
 
-// My runs, an opened run, the leaderboard, the profile and the store. They never touch the run in
-// progress or its saved copy.
+// My runs, an opened run, the story map, the leaderboard, the profile and the store. They never
+// touch the run in progress or its saved copy.
 
 /** For a page that is not the game: a failed choice has nothing to do with it. */
 function showPageError(error, page) {
@@ -338,6 +356,7 @@ function loadPage() {
   const id = location.hash.match(ONE_RUN)?.[1];
   if (id) return openSaved(id);
   if (location.hash === RUNS) return openList("runs", api.listRuns, screens.myRuns);
+  if (location.hash === MAP) return openList("runs", api.storyMap, storyMap);
   if (location.hash === LEADERBOARD) {
     return openList("leaderboard", api.leaderboard, screens.leaderboard);
   }
@@ -466,6 +485,7 @@ const actions = {
   choose,
   retry: loadPage,
   runs: () => go(RUNS),
+  map: () => go(MAP),
   leaderboard: () => go(LEADERBOARD),
   profile: () => go(PROFILE),
   store: () => go(STORE),
@@ -503,7 +523,7 @@ const actions = {
 // Input
 
 function disableButtons() {
-  const controls = game.querySelectorAll("button, input[type=file]");
+  const controls = game.querySelectorAll("button:not([data-act=mute]), input[type=file]");
   for (const control of controls) control.disabled = true;
 }
 
@@ -523,7 +543,14 @@ async function whileBusy(action) {
   }
 }
 
+/** Works at any time, also during a request. */
+function mute(button) {
+  screens.showMuted(button, effects.toggleMuted());
+  effects.sound("choice"); // heard only if the sounds are on now
+}
+
 function act(button) {
+  if (button.dataset.act === "mute") return mute(button);
   if (busy || performance.now() - shownAt < PAUSE_MS) return;
   if (button.dataset.act === "ask") return askToBuy(button);
   disableButtons();
@@ -560,6 +587,7 @@ game.addEventListener("submit", (event) => {
 
 // A button of this page, Back, Forward or a typed address.
 addEventListener("hashchange", () => {
+  effects.stop();
   if (loggedOut) {
     clearAddress(); // so the next user does not start on a page of the last one
   } else if (busy) {

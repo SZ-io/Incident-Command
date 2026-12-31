@@ -29,11 +29,13 @@ from .schemas import (
     RunView,
     SavedRunSummary,
     StartRequest,
+    StoryMap,
     StorySummary,
     run_view,
     story_summary,
 )
 from .store import RunNotFound, RunStore
+from .story_map import story_map
 
 router = APIRouter(prefix="/api", tags=["game"])
 
@@ -81,6 +83,12 @@ def list_runs(
         saved_summary(record, stories.get(record.story_id))
         for record in db.list_runs(session, user.id)
     ]
+
+
+@router.get("/story-map", responses=NOT_LOGGED_IN)
+def read_story_map(user: CurrentUser, stories: Stories, session: DbSession) -> StoryMap:
+    """What the user has reached in each offline story, and nothing about the rest."""
+    return story_map(finished_runs(db.list_runs(session, user.id)), stories)
 
 
 @router.get("/leaderboard", responses=NOT_LOGGED_IN)
@@ -149,5 +157,5 @@ def make_choice(
         raise HTTPException(409, "the run is finished")
     brought = None
     if run.finished:  # it is saved, so it counts, and its lock is free
-        brought = outcome(session, user.id, run_id)
+        brought = outcome(session, user.id, run_id, just_finished=True)
     return run_view(run, stories[run.story_id], brought)

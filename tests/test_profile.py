@@ -17,6 +17,7 @@ from helpers import (
     login,
     new_login,
     play,
+    read_later,
 )
 from sqlalchemy import event, func, select
 from sqlalchemy.orm import Session
@@ -453,6 +454,7 @@ def test_medals_of_a_run_stay_the_same(client, dana):
     def read(client, run) -> dict:
         return client.get(f"/api/runs/{run['id']}", headers=dana).json()
 
+    first, second = read_later(first), read_later(second)
     assert (read(client, first), read(client, second)) == (first, second)
     with TestClient(app) as new_client:  # from the record
         assert read(new_client, first) == first

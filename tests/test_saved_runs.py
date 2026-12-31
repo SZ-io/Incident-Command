@@ -14,7 +14,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from helpers import at_the_same_moment, new_login
+from helpers import at_the_same_moment, new_login, read_later
 from sqlalchemy import event, select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
@@ -124,7 +124,7 @@ def test_check_5_last_choice_sent_twice(client, dana, database, option):
         90,
         first.finished_at,
     )
-    assert read(client, dana, run["id"]).json() == run
+    assert read(client, dana, run["id"]).json() == read_later(run)
 
 
 def test_check_5_last_choice_twice_at_the_same_moment(client, dana, database):
@@ -222,7 +222,7 @@ def test_check_6_another_users_saved_run_looks_unknown(client, dana, omer, datab
     try_as_omer(client)
     with restarted() as new_client:
         try_as_omer(new_client)
-        assert read(new_client, dana, run["id"]).json() == run
+        assert read(new_client, dana, run["id"]).json() == read_later(run)
     assert [record.path for record in records(database)] == ["AAC"]
 
 
@@ -356,7 +356,7 @@ def test_second_choice_waits_for_the_save(client, dana, database, slow_save):
 def test_finished_run_after_a_restart(client, dana, database):
     run = play(client, dana, "AAC")
     with restarted() as new_client:
-        assert read(new_client, dana, run["id"]).json() == run
+        assert read(new_client, dana, run["id"]).json() == read_later(run)
         assert answer(choose(new_client, dana, run["id"], 3, "B")) == FINISHED
         assert answer(choose(new_client, dana, run["id"], 1, "A")) == FINISHED
         assert [entry["id"] for entry in my_runs(new_client, dana)] == [run["id"]]
@@ -424,7 +424,7 @@ def test_rank_cap_in_the_result_and_in_the_record(client, dana, path):
     assert (result["score"], result["rank"], result["rank_note"]) == CAPPED[path]
     assert result["points"] == points
     with restarted() as new_client:
-        assert read(new_client, dana, run["id"]).json() == run
+        assert read(new_client, dana, run["id"]).json() == read_later(run)
         [entry] = my_runs(new_client, dana)
         [row] = new_client.get("/api/leaderboard", headers=dana).json()
     for saved_run in (entry, row):
@@ -442,7 +442,7 @@ def test_a_paid_ransom_lowers_the_rank_from_a_to_c(client, dana):
     note = "Rank lowered from A to C because the money was lost."
     assert (result["score"], result["rank"], result["rank_note"]) == (79, "C", note)
     with restarted() as new_client:
-        assert read(new_client, dana, run["id"]).json() == run
+        assert read(new_client, dana, run["id"]).json() == read_later(run)
         [entry] = my_runs(new_client, dana)
         [row] = new_client.get("/api/leaderboard", headers=dana).json()
     for saved_run in (entry, row):
@@ -481,7 +481,8 @@ def test_story_with_other_effects(client, dana):
     with restarted() as new_client:
         app.state.stories = {STORY.id: other}
         opened = read(new_client, dana, run["id"]).json()
-    assert opened == run | {"result": run["result"] | {"debrief": None}}
+    result = read_later(run)["result"]
+    assert opened == run | {"result": result | {"debrief": None}}
 
 
 def test_removed_story(client, dana):
@@ -493,7 +494,7 @@ def test_removed_story(client, dana):
     no_title = {"id": STORY.id, "title": None}
     assert opened == run | {
         "story": no_title,
-        "result": run["result"] | {"debrief": None},
+        "result": read_later(run)["result"] | {"debrief": None},
     }
     assert (entry["story"], entry["score"]) == (no_title, 90)
 
@@ -552,6 +553,7 @@ def test_saved_live_run(client, dana, database):
                 },
                 {"id": "good", "name": "Good call", "url": "/static/medals/good.svg"},
             ],
+            "unlocks": [],
             "debrief": None,
         },
     }

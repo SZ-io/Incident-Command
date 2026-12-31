@@ -22,6 +22,7 @@ from app.stories import Story
 
 from .medals import Standings, finished_runs, medal_name, medals_of_run
 from .pictures import frame_view, picture_url, picture_view
+from .rare import rare_unlocks
 from .schemas import (
     LeaderboardEntry,
     Outcome,
@@ -55,15 +56,17 @@ def save_finished(session: Session, run: Run, story: Story) -> str:
     return save_run(session, record)
 
 
-def outcome(session: Session, user_id: int, run_id: UUID) -> Outcome:
+def outcome(
+    session: Session, user_id: int, run_id: UUID, just_finished: bool = False
+) -> Outcome:
     """What this finished run of the user brought. Worked out from all saved runs, so it
-    is the same each time.
+    is the same each time. Only the rare unlocks need `just_finished`: they are sent once.
     """
     runs = finished_runs(list_runs(session, user_id))
-    unlocked_by = unlocks(runs)
+    unlocked_by, earned_by = unlocks(runs), standings(runs)
     return Outcome(
         points=run_points(runs)[run_id],
-        medals=medals_of_run(standings(runs), run_id),
+        medals=medals_of_run(earned_by, run_id),
         secrets=[
             UnlockedSecret(
                 kind=secret.kind,
@@ -74,6 +77,7 @@ def outcome(session: Session, user_id: int, run_id: UUID) -> Outcome:
             for secret in SECRETS
             if unlocked_by.get(secret.id) == run_id
         ],
+        unlocks=rare_unlocks(earned_by, unlocked_by, run_id) if just_finished else [],
     )
 
 
@@ -110,6 +114,7 @@ def saved_view(record: SavedRun, story: Story | None, outcome: Outcome) -> RunVi
             points=outcome.points,
             medals=outcome.medals,
             secrets=outcome.secrets,
+            unlocks=outcome.unlocks,
             debrief=debrief_view(replayed) if replayed else None,
         ),
     )
