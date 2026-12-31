@@ -217,6 +217,9 @@ function meter(name, run, previous) {
 const meters = (run, previous) =>
   el("ul", "meters", ...Object.keys(METERS).map((name) => meter(name, run, previous)));
 
+/** What a button that starts such a run again needs. */
+const sameKind = ({ mode, story }) => (mode === "live" ? { mode } : { story: story.id });
+
 function chosenLine(run, previous) {
   if (!previous) return null;
   const letter = run.path.at(-1);
@@ -240,13 +243,13 @@ export function spokenState(run, previous) {
 
 // Messages
 
-const alreadyCounted = (finished) =>
+const alreadyCounted = (hasTurn) =>
   focusTarget(
     el(
       "p",
       "say",
       "That choice was already counted.",
-      finished ? "" : " This is the current turn.",
+      hasTurn ? " This is the current turn." : "",
     ),
   );
 
@@ -268,7 +271,7 @@ const unreachable = (doubt) =>
 
 /** `message` is "counted", "unreachable" or nothing. */
 function runMessage(message, run) {
-  if (message === "counted") return alreadyCounted(run.status === "finished");
+  if (message === "counted") return alreadyCounted(run.status === "playing");
   if (message === "unreachable") return unreachable("Your choice may not have been counted.");
   return null;
 }
@@ -448,7 +451,22 @@ export function access(mode, { username, password, message } = {}) {
 /** On the story list and on My runs. */
 const mapButton = () => button("go alt", "map", {}, "Story map");
 
-export function picker(stories) {
+const liveCard = () =>
+  el(
+    "li",
+    "story",
+    el("h3", "", "Live incident"),
+    modeBadge("live"),
+    el(
+      "p",
+      "",
+      "The AI writes each turn from your choices, so no two runs are the same.",
+    ),
+    button("go", "start", { mode: "live" }, "Start live incident"),
+  );
+
+/** `isLive` is whether live runs are offered. Then the list is for both modes. */
+export function picker(stories, isLive) {
   const story = ({ id, title, intro }) =>
     el(
       "li",
@@ -463,12 +481,12 @@ export function picker(stories) {
   return {
     title: "Choose an incident",
     content: [
-      topBar("offline", "STANDBY"),
+      topBar(isLive ? null : "offline", "STANDBY"),
       el(
         "div",
         "pick",
         focusTarget(el("h2", "", "Choose an incident")),
-        el("ul", "", ...stories.map(story)),
+        el("ul", "", isLive ? liveCard() : null, ...stories.map(story)),
         el(
           "div",
           "brief",
@@ -481,8 +499,11 @@ export function picker(stories) {
   };
 }
 
-/** Shown while a run starts. progress(n) marks the first n of its `steps` as done. */
-export function loading() {
+/**
+ * Shown while a run starts. progress(n) marks the first n of its `steps` as done.
+ * `isStarted` is for a live run that the server has, but without Turn 1: the menu works.
+ */
+export function loading(mode = "offline", isStarted = false) {
   const marks = LOADING_STEPS.map(() => el("b", ""));
   const fill = el("i", "g");
   const percent = el("p", "pc");
@@ -491,7 +512,7 @@ export function loading() {
   return {
     title: "Loading incident",
     content: [
-      topBar("offline", "STANDBY"),
+      topBar(mode, "STANDBY"),
       el(
         "div",
         "load",
@@ -506,7 +527,7 @@ export function loading() {
         ),
       ),
     ],
-    waits: true, // a request is on its way, so the menu is disabled
+    waits: !isStarted, // a request is on its way, so the menu is disabled
     steps: LOADING_STEPS.length,
     progress(done) {
       marks.forEach((mark, i) => {
@@ -527,6 +548,85 @@ function logLine(line) {
   return el("li", "", el("span", LEVEL_COLOR[level] ?? "b", `${time} ${level}`), ` ${text}`);
 }
 
+const turnNumber = (run) => run.path.length + 1;
+
+/** The top of the war room, the same with and without a turn. */
+const warRoomHead = (run, previous, message) => [
+  topBar(
+    run.mode,
+    el("span", "", `TURN 0${turnNumber(run)} / 03 `, el("span", "r", "SEV-1 ACTIVE")),
+  ),
+  runMessage(message, run),
+  meters(run, previous),
+  chosenLine(run, previous),
+];
+
+const sitrep = (run) => el("p", "label a", `▶ SITREP // ${runTitle(run).toUpperCase()}`);
+
+/** A live run whose next turn is being written. */
+export function writing(run, previous, message) {
+  return {
+    title: `Writing turn ${turnNumber(run)} of 3`,
+    content: [
+      ...warRoomHead(run, previous, message),
+      el(
+        "section",
+        "sit",
+        sitrep(run),
+        focusTarget(el("h2", "", "Writing the next turn")),
+        el(
+          "p",
+          "",
+          "The AI is writing what happens after your choice. This can take up to a minute.",
+        ),
+      ),
+    ],
+  };
+}
+
+const chooseStory = (className) => button(className, "home", {}, "Choose a story");
+
+const NOT_LIVE = "Live mode isn't available right now. Trying again won't help.";
+
+/** What a failed turn says, and what the player can do. */
+function failureParts({ can_retry: canRetry, retries_left: left }) {
+  if (canRetry) {
+    const tries = `${left} ${left === 1 ? "try" : "tries"} left.`;
+    return [
+      `The AI could not write this turn. Your path and meters are kept. ${tries}`,
+      button("go", "again", {}, "Try again"),
+    ];
+  }
+  if (left) return [NOT_LIVE, chooseStory("go")];
+  return [
+    "The AI could not write this turn, and no tries are left.",
+    button("go", "start", { mode: "live" }, "Start a new live run"),
+    chooseStory("go alt"),
+  ];
+}
+
+const failureBox = ([text, ...buttons]) =>
+  focusTarget(el("div", "say", el("p", "", text), el("div", "acts", ...buttons)));
+
+/** A live run whose next turn could not be written. */
+export function failed(run, previous, message) {
+  return {
+    title: `Turn ${turnNumber(run)} of 3 is not written`,
+    content: [
+      ...warRoomHead(run, previous, message),
+      failureBox(failureParts(run.failure)),
+    ],
+  };
+}
+
+/** The server no longer offers live runs, so this one did not start. */
+export function notLive() {
+  return {
+    title: "Live mode isn't available",
+    content: [topBar("live", "STANDBY"), failureBox([NOT_LIVE, chooseStory("go")])],
+  };
+}
+
 export function warRoom(run, previous, message) {
   const { turn } = run;
   const option = ({ id, text, hint }) => {
@@ -544,17 +644,11 @@ export function warRoom(run, previous, message) {
   return {
     title: `Turn ${turn.number} of 3: ${turn.title}`,
     content: [
-      topBar(
-        run.mode,
-        el("span", "", `TURN 0${turn.number} / 03 `, el("span", "r", "SEV-1 ACTIVE")),
-      ),
-      runMessage(message, run),
-      meters(run, previous),
-      chosenLine(run, previous),
+      ...warRoomHead(run, previous, message),
       el(
         "section",
         "sit",
-        el("p", "label a", `▶ SITREP // ${run.story.title.toUpperCase()}`),
+        sitrep(run),
         focusTarget(el("h2", "", turn.title)),
         el("p", "", turn.situation),
       ),
@@ -689,8 +783,8 @@ export function debrief(run, start, message) {
       el(
         "div",
         "acts",
-        button("go", "start", { story: run.story.id }, "Play again"),
-        button("go alt", "home", {}, "Choose a story"),
+        button("go", "start", sameKind(run), "Play again"),
+        chooseStory("go alt"),
       ),
     ],
   };
@@ -1085,7 +1179,8 @@ export function savedRun(run) {
       scoreHead(result, scoreHeading(result), null),
       won(result),
       results(run.meters, null),
-      lessons(result.debrief, run.mode),
+      // The server may still have the lessons of a live run, but they are not saved.
+      lessons(run.mode === "live" ? null : result.debrief, run.mode),
       pathLine(run.path),
       backToRuns(),
     ],
@@ -1127,8 +1222,8 @@ export function lost(run) {
         el(
           "div",
           "acts",
-          button("go", "start", { story: run.story.id }, "Start a new run"),
-          button("go alt", "home", {}, "Choose a story"),
+          button("go", "start", sameKind(run), "Start a new run"),
+          chooseStory("go alt"),
         ),
       ),
     ],
@@ -1138,14 +1233,19 @@ export function lost(run) {
 /**
  * Nothing to show but the message: the story list, a start or a page load failed.
  * `page` is the menu item of the page that failed, or nothing for the game. `doubt` is
- * what may have been lost.
+ * what may have been lost. `mode` is that of the run.
  */
-export function offline(page, doubt) {
+export function offline(page, doubt, mode = "offline") {
   return {
     title: "Can't reach the server",
     page,
-    content: [topBar("offline", "STANDBY"), unreachable(doubt)],
+    content: [topBar(mode, "STANDBY"), unreachable(doubt)],
   };
+}
+
+/** The end of `waits`: the request is answered, and the screen stays. */
+export function enableMenu(game) {
+  for (const node of game.querySelectorAll("nav button")) node.disabled = false;
 }
 
 /**

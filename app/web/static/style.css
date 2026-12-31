@@ -33,7 +33,7 @@ button{font:inherit;color:inherit}
 .bar span,.bar h1{display:flex;align-items:center;gap:10px}
 .bar h1{font:inherit}
 .bar h1::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--green)}
-.badge{border:1px solid var(--dim);color:var(--ink);border-radius:4px;padding:1px 9px;font:700 13px/1.4 var(--mono)}
+.badge{border:1px solid var(--dim);color:var(--ink);border-radius:4px;padding:1px 9px;font:700 13px/1.4 var(--mono);white-space:nowrap}
 .go{min-height:48px;padding:10px 22px;border:0;border-radius:6px;background:var(--green);color:#06120b;font:700 16px/1.3 var(--mono);cursor:pointer}
 .go:hover{background:#7dffb0}
 .go:disabled{opacity:.45;cursor:default}
@@ -112,7 +112,7 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .opts b{display:grid;place-items:center;width:34px;height:34px;border-radius:4px;background:var(--green);color:#06120b;font:700 17px/1 var(--mono)}
 .opts small{font-size:14px;color:var(--dim);max-width:280px;text-align:right}
 .keys{margin-top:12px;font-size:14px;color:var(--dim)}
-.say{border:1px solid var(--amber);border-radius:6px;padding:10px 14px;margin-bottom:14px}.say .go{display:block;margin-top:10px}
+.say{border:1px solid var(--amber);border-radius:6px;padding:10px 14px;margin-bottom:14px}.say .go{display:block;margin-top:10px}.say .acts{margin-top:0}
 
 .head{display:flex;gap:20px;align-items:center;margin-bottom:20px}
 .rank{flex:none;width:92px;height:92px;display:grid;place-items:center;border:3px solid;border-radius:8px;font:700 56px/1 var(--mono)}
