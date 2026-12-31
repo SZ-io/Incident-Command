@@ -152,7 +152,7 @@ Each meter change SHALL be between -25 and +25. A change outside this range SHAL
 - **AND** the second is rejected, not changed to -25
 
 ### Requirement: Offline story rules
-An offline story SHALL be a full tree of 13 turns (1 for Turn 1, 3 for Turn 2, 9 for Turn 3), and every turn in it SHALL pass the same validator as live turns. A story SHALL be one JSON file, named by its ID, holding only a title, an intro and the turns, with no blank title or intro. Each turn SHALL be keyed by the choices that lead to it, such as `AB`. A rejection SHALL list every problem with its story, branch and option. One bad story SHALL make loading fail.
+An offline story SHALL be a full tree of 13 turns (1 for Turn 1, 3 for Turn 2, 9 for Turn 3), and every turn in it SHALL pass the same validator as live turns. A story SHALL be one JSON file, named by its ID, holding only a title, an intro, the turns and, optionally, `money`, with no blank title or intro. Each turn SHALL be keyed by the choices that lead to it, such as `AB`. A rejection SHALL list every problem with its story, branch and option. One bad story SHALL make loading fail.
 
 #### Scenario: Check 12 - stored stories
 - **WHEN** the validator checks every stored offline story
@@ -243,3 +243,28 @@ The turn number SHALL be 1, 2 or 3, and SHALL match the turn that the run or sto
 #### Scenario: Turn number out of range
 - **WHEN** a turn has the number 0 or 4
 - **THEN** it is rejected
+
+### Requirement: Same letter in an offline story
+In every stored offline story, a run that chooses the same letter in all three turns SHALL NOT end with a rank higher than B, using the meters, score and rank rules of the game spec.
+
+#### Scenario: Always the same letter
+- **WHEN** the paths A, A, A and B, B, B and C, C, C of each stored story are played and scored
+- **THEN** each of them ends in rank B or C
+
+### Requirement: No clearly better option in an offline story
+In every turn of a stored offline story, no option SHALL be at least as good as another option of the same turn on all four meters. Higher is better for uptime, evidence and speed; lower is better for exposure. Equal changes SHALL count as at least as good. The rule SHALL use the changes written in the turn, whatever the current meters are.
+
+#### Scenario: Every option has an advantage
+- **WHEN** each option in each of the 13 turns of every stored story is compared with the other two options of its turn
+- **THEN** each option has a better change than the other one on at least one meter
+
+### Requirement: Lost money in an offline story
+The optional field `money` of a story SHALL map full paths, such as `BAA`, to `lost` or `at_risk`. Anything else in it SHALL make the story bad.
+
+#### Scenario: Money of a path
+- **WHEN** a story has a `money` field with the path `BA`, or with the value `gone` for the path `BAA`
+- **THEN** the story is rejected, and the rejection names the path
+
+#### Scenario: Story without a money field
+- **WHEN** a story has no `money` field
+- **THEN** it loads, and no path has a rank cap

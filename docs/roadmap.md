@@ -10,6 +10,8 @@ Milestones and issues from GitHub, as of 2026-12-31. GitHub is the source; every
 | M3 Live AI | AI-written turns and debrief with retry, prefetch, limits and key safety, then review 2. | Not started, 0 of 9 issues closed |
 | M4 Finish | Remaining fixes, deployment, docs and demo. | Not started, 0 of 5 issues closed |
 
+**Order of work from here:** #28 (story 3), the review 1 fixes of #30, #21 to #27, #29, and then the rest of M4.
+
 ## M0 Setup
 
 | Issue | Title | Status |
@@ -57,7 +59,7 @@ Milestones and issues from GitHub, as of 2026-12-31. GitHub is the source; every
 | [#25](https://github.com/SZ-io/Incident-Command/issues/25) | AI debrief | Open |
 | [#26](https://github.com/SZ-io/Incident-Command/issues/26) | Per-user limit and key safety | Open |
 | [#27](https://github.com/SZ-io/Incident-Command/issues/27) | 30-turn quality test | Open |
-| [#28](https://github.com/SZ-io/Incident-Command/issues/28) | Offline stories 2 and 3 | Open |
+| [#28](https://github.com/SZ-io/Incident-Command/issues/28) | Offline stories 2 and 3 | Story 2 done, story 3 open |
 | [#29](https://github.com/SZ-io/Incident-Command/issues/29) | Review 2 and M3 verification | Open |
 
 ## M4 Finish
