@@ -4,7 +4,7 @@ Responses are built field by field and never contain a Turn, so an option's effe
 cannot leak. Lessons appear only in the debrief.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
@@ -143,6 +143,16 @@ class UnlockedSecret(BaseModel):
     url: str | None  # None for a frame, which is a style
 
 
+class RareUnlock(BaseModel):
+    """What an animation in the debrief shows."""
+
+    effect: str  # says how it moves, not what it is for
+    kind: Literal["medal", "picture", "frame"]
+    name: str
+    rule: str
+    url: str | None  # None for a frame, which is a style
+
+
 @dataclass(frozen=True)
 class Outcome:
     """What a finished run brought its user."""
@@ -150,6 +160,7 @@ class Outcome:
     points: int
     medals: list[MedalName]  # those that this run was the first to earn
     secrets: list[UnlockedSecret]  # those that this run unlocked
+    unlocks: list[RareUnlock] = field(default_factory=list)  # the rare ones
 
 
 class Result(BaseModel):
@@ -159,6 +170,7 @@ class Result(BaseModel):
     points: int  # what this run added to the balance
     medals: list[MedalName]  # those that this run was the first to earn
     secrets: list[UnlockedSecret]  # those that this run unlocked
+    unlocks: list[RareUnlock]  # only in the answer to the last choice, else empty
     debrief: Debrief | None  # None if the lessons of a saved run are not known
 
 
@@ -183,6 +195,36 @@ class SavedRunSummary(BaseModel):
     score: int
     rank: str
     path: str
+
+
+class Situation(BaseModel):
+    """A situation that the user has reached."""
+
+    path: str  # one or two letters
+    option: str  # the text of the option that leads here
+    title: str
+
+
+class Ending(BaseModel):
+    """An ending that the user has found."""
+
+    path: str  # three letters
+    option: str  # the text of the last option
+    score: int
+    rank: str
+
+
+class StoryProgress(BaseModel):
+    id: str
+    title: str
+    situations: list[Situation]
+    endings: list[Ending]
+
+
+class StoryMap(BaseModel):
+    """Only what the user has reached, and nothing that says what is missing."""
+
+    stories: list[StoryProgress]
 
 
 class LeaderboardEntry(BaseModel):
@@ -302,6 +344,7 @@ def result_view(run: Run, story: Story, outcome: Outcome) -> Result:
         points=outcome.points,
         medals=outcome.medals,
         secrets=outcome.secrets,
+        unlocks=outcome.unlocks,
         debrief=debrief_view(run),
     )
 
