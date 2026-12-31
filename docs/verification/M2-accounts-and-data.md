@@ -93,7 +93,7 @@ The 12 checks are scenarios in `openspec/specs/`. Checks 1-7 and 10 are new in M
 
 PR #57 was merged before its checks ran, because GitHub gave the jobs no runner on 2026-12-30. The same checks passed locally, as listed above.
 
-> **TODO before #20 is closed:** add the link to a green run on `main` here.
+The [CI run of this PR](https://github.com/SZ-io/Incident-Command/actions/runs/52814250612) (#58), on commit `d136095`, is green: `test`, `secrets` and `specs` passed.
 
 ## Open
 
