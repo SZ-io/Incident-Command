@@ -4,7 +4,7 @@ import json
 import re
 from collections.abc import Iterator
 from ipaddress import IPv6Address
-from itertools import combinations, dropwhile
+from itertools import combinations, dropwhile, groupby
 from typing import NamedTuple
 from unicodedata import normalize
 
@@ -20,23 +20,35 @@ MITRE_TECHNIQUES = {
     "T1496": "Resource Hijacking",
     "T1530": "Data from Cloud Storage",
     "T1552": "Unsecured Credentials",
+    "T1566": "Phishing",
     "T1567": "Exfiltration Over Web Service",
 }
 
 MAX_CHANGE = 25
 MIN_DIFFERENCE = 10
-MAX_LOG_LENGTH = 160
+LOG_LINES = (3, 4)  # how many a turn may have
+LOG_LEVELS = ("INFO", "WARN", "ALERT", "CRIT")
+ADDRESSES = ("203.0.113.x", "198.51.100.x")  # reserved for examples
 # Every text must have fewer words than its limit.
 WORD_LIMITS = {"title": 8, "situation": 60, "text": 15, "hint": 10, "lesson": 30}
+# Characters: every text may have at most this many.
+MAX_LENGTHS = {
+    "title": 60,
+    "situation": 400,
+    "text": 110,
+    "hint": 70,
+    "lesson": 220,
+    "log": 140,
+}
 
 FENCE = re.compile(r"```(?:json)?[ \t]*\r?\n(.*)\n[ \t]*```", re.DOTALL)
 LOG_LINE = re.compile(
     r"\[(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\] "
-    r"(?:INFO|WARN|ALERT|CRIT) [^\s:]+: \S.*"
+    rf"(?:{'|'.join(LOG_LEVELS)}) [^\s:]+: \S.*"
 )
 LOG_LINE_HELP = (
-    "must look like '[02:44:12] CRIT aws-iam: message', with level INFO, WARN, ALERT or CRIT "
-    "and no spaces in the source"
+    "must look like '[02:44:12] CRIT aws-iam: message', with level "
+    f"{', '.join(LOG_LEVELS[:-1])} or {LOG_LEVELS[-1]} and no spaces in the source"
 )
 
 # Four numbers joined by dots, also when a dot is disguised as [.] or (dot).
@@ -45,7 +57,14 @@ DOTTED_ADDRESS = re.compile(
     rf"(?<![0-9])(?<![0-9]\.)[0-9]+(?:{DOT}[0-9]+){{3}}(?!{DOT}?[0-9])", re.IGNORECASE
 )
 ALLOWED_ADDRESS = re.compile(
-    r"(?:203\.0\.113|198\.51\.100)\.(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])"
+    rf"(?:{'|'.join(re.escape(a.removesuffix('.x')) for a in ADDRESSES)})"
+    r"\.(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])"
+)
+# A name such as ip-10-0-3-17, and one of its parts that can belong to an address.
+JOINED_NAME = re.compile(r"[0-9A-Za-z]+(?:[-_]+[0-9A-Za-z]+)+")
+ADDRESS_PART = re.compile(r"0|[1-9][0-9]{0,2}")
+ADDRESS_IN_WORDS = re.compile(
+    r"(?<![0-9])[0-9]{1,3}(?:\s+dot\s+[0-9]{1,3})+(?![0-9])", re.IGNORECASE
 )
 
 HEX_GROUP = re.compile(r"[0-9A-Fa-f]{0,4}")
@@ -121,11 +140,13 @@ def length_limits(turn: Turn) -> Faults:
         limit = WORD_LIMITS[field]
         if len(text.split()) >= limit:
             yield path, f"must be under {limit} words"
-    if len(turn.logs) not in (3, 4):
-        yield "logs", "must have 3 or 4 log lines"
+        if len(text) > MAX_LENGTHS[field]:
+            yield path, f"must be at most {MAX_LENGTHS[field]} characters"
+    if len(turn.logs) not in LOG_LINES:
+        yield "logs", f"must have {LOG_LINES[0]} or {LOG_LINES[1]} log lines"
     for i, line in enumerate(turn.logs):
-        if len(line) > MAX_LOG_LENGTH:
-            yield f"logs.{i}", f"must be at most {MAX_LOG_LENGTH} characters"
+        if len(line) > MAX_LENGTHS["log"]:
+            yield f"logs.{i}", f"must be at most {MAX_LENGTHS['log']} characters"
 
 
 def log_line(turn: Turn) -> Faults:
@@ -138,7 +159,7 @@ def safe_ip(turn: Turn) -> Faults:
     logs = [(f"logs.{i}", line) for i, line in enumerate(turn.logs)]
     for path, text in [(path, text) for path, _, text in texts(turn)] + logs:
         for address in unsafe_addresses(text):
-            yield path, f"{address} is not allowed; use 203.0.113.x or 198.51.100.x"
+            yield path, f"{address} is not allowed; use {' or '.join(ADDRESSES)}"
 
 
 def plain(text: str) -> str:
@@ -153,12 +174,24 @@ def unsafe_addresses(written: str) -> Iterator[str]:
         # An allowed address must also be written in plain form.
         if not ALLOWED_ADDRESS.fullmatch(address) or address not in written:
             yield address
+    yield from joined_addresses(text)
+    yield from ADDRESS_IN_WORDS.findall(text)
     # Whole runs only, so that times and ARNs do not match.
     for run in re.findall(r"[0-9A-Za-z:.]+", text):
         # An address may be followed by a full stop or colon, but may also end in "::".
         for address in (run, without_label(run)):
             if is_ipv6(address.strip(".")) or is_ipv6(address.rstrip(".:")):
                 yield address
+                break
+
+
+def joined_addresses(text: str) -> Iterator[str]:
+    """Names with exactly four numbers in a row. A longer row, a year or "02" is a date."""
+    for name in JOINED_NAME.findall(text):
+        parts = re.split("[-_]+", name)
+        for is_number, row in groupby(parts, lambda p: bool(ADDRESS_PART.fullmatch(p))):
+            if is_number and len(list(row)) == 4:
+                yield name
                 break
 
 
