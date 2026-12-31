@@ -12,7 +12,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth import PASSWORD_MAX, PASSWORD_MIN, USERNAME_PATTERN
-from app.game import MITRE_TECHNIQUES, Kind, Meters, Run, Turn, rank, score
+from app.game import MITRE_TECHNIQUES, Kind, Meters, Run, Turn, rank, rank_note, score
 from app.stories import Story
 
 
@@ -155,6 +155,7 @@ class Outcome:
 class Result(BaseModel):
     score: int
     rank: str
+    rank_note: str | None  # why the rank was lowered, or None if it was not
     points: int  # what this run added to the balance
     medals: list[MedalName]  # those that this run was the first to earn
     secrets: list[UnlockedSecret]  # those that this run unlocked
@@ -264,7 +265,7 @@ def run_view(run: Run, story: Story, outcome: Outcome | None = None) -> RunView:
         path=run.path,
         meters=meters_view(run.meters),
         turn=None if run.finished else turn_view(run.turns[-1]),
-        result=result_view(run, outcome) if run.finished else None,
+        result=result_view(run, story, outcome) if run.finished else None,
     )
 
 
@@ -291,11 +292,13 @@ def turn_view(turn: Turn) -> TurnView:
     )
 
 
-def result_view(run: Run, outcome: Outcome) -> Result:
+def result_view(run: Run, story: Story, outcome: Outcome) -> Result:
     points = score(run.meters)
+    final = rank(points, story.money.get(run.path))
     return Result(
         score=points,
-        rank=rank(points),
+        rank=final,
+        rank_note=rank_note(points, final),
         points=outcome.points,
         medals=outcome.medals,
         secrets=outcome.secrets,

@@ -4,7 +4,7 @@
 
 A 3-turn incident-response game, built with FastAPI and Postgres as a HIT course project. Code validates every turn and computes the score.
 
-**Now:** a browser game with accounts, login, saved runs, a leaderboard, medals, a profile page, a store and one offline story, with no API key needed. **Planned:** turns written live by an AI (M3). See the [roadmap](docs/roadmap.md).
+**Now:** a browser game with accounts, login, saved runs, a leaderboard, medals, a profile page, a store and two offline stories, with no API key needed. **Planned:** turns written live by an AI (M3). See the [roadmap](docs/roadmap.md).
 
 ## How to play
 
@@ -12,7 +12,7 @@ You are the Incident Commander. Start the server ([Development](#development)), 
 
 1. **Three turns.** Read the situation and the logs, then choose A, B or C with a click or a key. A choice is final.
 2. **Four meters.** Every option improves at least one meter and worsens at least one. High uptime, evidence and speed are good; low exposure is good.
-3. **Score and rank.** The score is the average of the four results, with exposure counted as 100 minus the meter. S from 90, A from 75, B from 60, C below 60. The debrief gives the lesson of each choice.
+3. **Score and rank.** The score is the average of the four results, with exposure counted as 100 minus the meter. S from 90, A from 75, B from 60, C below 60. If your choices lose money, the rank is at most C, and if the money may be lost, at most B. The debrief gives the lesson of each choice.
 4. **My runs.** Every finished run is saved. "My runs", in the menu above every screen, lists yours, and "Open" shows the result and lessons again. Nobody else can open them.
 5. **Leaderboard.** It shows the best run of each player, at most 20 players. If two scores are equal, the earlier run comes first. Every logged-in player sees the usernames, pictures, frames and displayed medals on it, but never the choices.
 6. **Medals and profile.** Finished runs earn medals, also runs from before the medals existed. One medal is a secret. On "Profile" you choose the medal and the picture that stand beside your name: one of eight ready-made pictures, one from the store, or your own. Anyone who has the random address of an uploaded picture can open it.

@@ -2,7 +2,7 @@ from .items import ITEMS, LEGEND_MEDALS, SECRETS, Item, Kind, Secret, unlocks
 from .medals import MEDALS, FinishedRun, Medal, Standing, standings
 from .points import run_points
 from .run import ChoiceRejected, Run
-from .scoring import START, Meters, apply_effects, rank, score
+from .scoring import RANK_CAPS, START, Meters, apply_effects, rank, rank_note, score
 from .turn import Effects, Option, Turn
 from .validator import (
     MITRE_TECHNIQUES,
@@ -17,6 +17,7 @@ __all__ = [
     "LEGEND_MEDALS",
     "MEDALS",
     "MITRE_TECHNIQUES",
+    "RANK_CAPS",
     "SECRETS",
     "START",
     "ChoiceRejected",
@@ -36,6 +37,7 @@ __all__ = [
     "apply_effects",
     "parse_turn",
     "rank",
+    "rank_note",
     "run_points",
     "score",
     "standings",

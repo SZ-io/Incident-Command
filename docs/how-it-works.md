@@ -42,6 +42,7 @@ Code computes the score, never the AI, so the same turns and choices always give
 2. After each choice, the option's changes are added. Every meter stays within 0-100, and anything beyond that is lost.
 3. After the third choice, the score is the average of uptime, 100 minus exposure, evidence and speed. All four count equally, and halves are rounded up.
 4. The rank comes from the rounded score: S from 90, A from 75, B from 60, and C below 60.
+5. If money is lost on the path, the rank is at most C. If it may be lost, the rank is at most B. The score stays as it is. Only offline stories have such paths ([Lost money](#lost-money)).
 
 ### Example
 
@@ -58,14 +59,20 @@ Exposure stops at 0 in turn 1. The average is (80 + 100 + 80 + 50) / 4 = 77.5, s
 
 ## Offline stories
 
-An offline story is one JSON file in `app/stories`. The file name is the story's ID: `cicd-token-leak.json` has the ID `cicd-token-leak`. It is the only story so far: a stolen build credential, with 13 turns and 27 paths.
+An offline story is one JSON file in `app/stories`. The file name is the story's ID: `cicd-token-leak.json` has the ID `cicd-token-leak`. There are two stories so far, each with 13 turns and 27 paths:
 
-The file has a title, a short intro and 13 turns, and nothing else:
+| ID | Title | About |
+|---|---|---|
+| `cicd-token-leak` | CI/CD token leak | A stolen build credential |
+| `mailbox-takeover` | Mailbox takeover | An intruder in an accounting mailbox who wants a supplier payment of 48,000 dollars |
+
+The file has a title, a short intro and 13 turns. Only the field `money` is optional, and nothing else is allowed:
 
 ```text
 {
   "title": "CI/CD token leak",
   "intro": "A build pipeline is behaving strangely at 2 a.m.",
+  "money": { "BAA": "lost", "CCB": "at_risk" },
   "turns": {
     "":   { the first turn },
     "A":  { turn 2, after choosing A },
@@ -77,21 +84,51 @@ The file has a title, a short intro and 13 turns, and nothing else:
 
 Each turn is stored under the choices that lead to it. So there is 1 first turn (`""`), 3 second turns (`A` to `C`) and 9 third turns (`AA` to `CC`). The story ends after the third choice.
 
+### Lost money
+
+`money` lists the full paths on which money is lost (`lost`) or may be lost (`at_risk`). It caps the rank, so that a good average does not hide the loss. The score, the points and the meters do not change. The turns know nothing about it, so an AI turn can never set a cap.
+
+`mailbox-takeover` has 11 such paths, and `cicd-token-leak` has none:
+
+| The money | Best rank | Paths |
+|---|---|---|
+| Lost | C | `AAA`, `ABB`, `ACA`, `BAA`, `BBC`, `BCA`, `BCB`, `CCA` |
+| May be lost | B | `AAC`, `CCB`, `CCC` |
+
+If the cap lowers the rank, the debrief says why:
+
+| Path | Score | Rank from the score | Rank | Line in the debrief |
+|---|---|---|---|---|
+| `BAA` | 74 | B | C | "Rank lowered from B to C because the money was lost." |
+| `CCB` | 75 | A | B | "Rank lowered from A to B because the money may be lost." |
+| `ABB` | 53 | C | C | none |
+
+The capped rank is the one that is saved, so My runs, the leaderboard, the medals and The boss use it.
+
 ### What the loader checks
 
 | Rule | A story passes if |
 |---|---|
-| `story_format` | The file is valid JSON with a title, an intro and turns, no other fields, and no blank title or intro |
+| `story_format` | The file is valid JSON with a title, an intro and turns, no other fields except `money`, and no blank title or intro. `money` holds only full paths with `lost` or `at_risk` |
 | `story_tree` | It has exactly the 13 branches |
 | The turn validator rules | Every turn passes, with the turn number that fits its branch |
 
 The loader reads every story in the folder. If any story is bad, loading fails, and the error lists the problems of all bad stories. If a file is not valid JSON, that is the only problem reported for it.
 
-### Ranks every story must reach
+### Balance rules
 
-Every stored story needs at least one path that ends in rank S and one that ends in rank C. The loader does not check this. A test plays all 27 paths of each story with the real scoring code, and another test makes sure that at least one story exists.
+Every stored story must also follow these rules. The loader does not check them, but tests do, with the real scoring code:
 
-In `cicd-token-leak`, 2 paths end in S, 8 in A, 12 in B and 5 in C.
+- At least one path ends in rank S and at least one in rank C.
+- Always choosing the same letter never gives more than rank B.
+- In every turn, no option is at least as good as another one on all four meters.
+
+A test also fixes the score and rank of all 27 paths of each story, so a new story needs its own list there.
+
+| Story | S | A | B | C |
+|---|---|---|---|---|
+| `cicd-token-leak` | 2 | 8 | 12 | 5 |
+| `mailbox-takeover` | 2 | 7 | 10 | 8 |
 
 ### Example
 
@@ -149,7 +186,7 @@ The API lets a logged-in player play an offline story from start to end. It has 
 | `POST /api/runs/{run_id}/choices` | `{"turn": 1, "option": "A"}` | The run after the choice |
 | `GET /api/leaderboard` | | The best run of each player, best first, at most 20 players |
 
-`POST /api/runs`, `GET /api/runs/{run_id}` and `POST /api/runs/{run_id}/choices` return a run in the same form: its ID, mode, status, story, path, meters, `turn` and `result`. While the run is being played, `turn` holds the current turn and `result` is null. After the third choice, `turn` is null and `result` holds the score, the rank, the [points](#points-and-the-store) that this run earned, the [medals](#medals) that it was the first to earn, the secrets that it unlocked, and the debrief: the lessons of the three chosen options, in turn order.
+`POST /api/runs`, `GET /api/runs/{run_id}` and `POST /api/runs/{run_id}/choices` return a run in the same form: its ID, mode, status, story, path, meters, `turn` and `result`. While the run is being played, `turn` holds the current turn and `result` is null. After the third choice, `turn` is null and `result` holds the score, the rank, `rank_note` (why the rank was [lowered](#lost-money), or null), the [points](#points-and-the-store) that this run earned, the [medals](#medals) that it was the first to earn, the secrets that it unlocked, and the debrief: the lessons of the three chosen options, in turn order.
 
 - The meter changes of an option are never sent. Lessons are sent only in the debrief.
 - Exposure is sent as the raw meter, where lower is better.
@@ -179,8 +216,8 @@ The last response, with the lessons left out:
   "path": "AAC",
   "meters": {"uptime": 95, "exposure": 0, "evidence": 95, "speed": 70},
   "turn": null,
-  "result": {"score": 90, "rank": "S", "points": 90, "medals": [...], "secrets": [],
-             "debrief": {"lessons": [...]}}
+  "result": {"score": 90, "rank": "S", "rank_note": null, "points": 90,
+             "medals": [...], "secrets": [], "debrief": {"lessons": [...]}}
 }
 ```
 
@@ -255,6 +292,7 @@ A medal is earned by a finished run and stays earned. Code works the medals out 
 | You're fired (secret) | Finish with rank C | Score 60, rank B | Score 59, rank C |
 
 - The meters are the final ones, and exposure is the raw meter.
+- The rank is the final one, after the cap for [lost money](#lost-money). So score 74 can also earn You're fired, and score 75 may not earn Good call.
 - **Explorer** counts each path of each offline story once. The same letters in two stories are two paths. A live run does not count for it, but counts for every other medal.
 - **A medal belongs to the first run that completed its rule.** Only the result of that run lists it in `medals`, also when the run is opened later.
 - **The secret medal** is sent as "???" with "A secret. Find it yourself." until the user has earned it, also when another player displays it on the leaderboard.
@@ -462,6 +500,8 @@ The screen also shows "You chose A: Isolate runner 07 but keep it switched on fo
 ### Debrief
 
 The debrief shows the rank, the score, four results, the lesson of each choice, and the path. All four results are "higher is better", so exposure is shown as "Low exposure": 100 minus the meter. The + and − show the total change since the start of the run, not the last choice.
+
+If the rank was lowered because money was lost or may be lost, one line under the score [says why](#lost-money).
 
 Under the score stands what the run added to the balance, such as "+90 points", also when it is "+0 points". If the run unlocked a secret, "Secret unlocked" and its name stand after the medals.
 
