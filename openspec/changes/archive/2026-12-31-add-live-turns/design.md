@@ -61,11 +61,11 @@ What exists and shapes the approach:
 | Our 20 seconds are over, or 408 | `timeout` | Yes |
 | `httpx.HTTPError` | `network` | Yes |
 | 401 | `key` | No |
-| 402 with `openrouter_in_flight_budget` | `busy`, with `Retry-After` | Yes |
+| 402 with `openrouter_in_flight_budget` | `busy` | Yes |
 | Any other 402 | `credit` | No |
 | 403 with `openrouter_key_limit`, `openrouter_guardrail_budget` or `openrouter_workspace_budget` | `credit` | No |
 | Any other 403 | `refused` | No |
-| 429 | `busy`, with `Retry-After` | Yes, unless `X-Should-Retry: false` |
+| 429 | `busy` | Yes, unless `X-Should-Retry: false` |
 | Any other 4xx, such as 400 or 404 for an unsuitable model | `request` | No |
 | 5xx, or `finish_reason: "error"` | `unavailable` | Yes |
 | 200 with `error`, at the top or in the first choice | By its `code`, as above; without one, `unavailable` | As above |
@@ -73,6 +73,8 @@ What exists and shapes the approach:
 | `finish_reason: "length"` | `cut_off` | Yes |
 | No text | `empty` | Yes |
 | Not JSON, no choice, a redirect | `bad_response` | Yes |
+
+**`Retry-After`** (changed while building the first half). The client reads it from every error answer, not only from 402 and 429, because a 503 can have it too. So it is also read for a 200 with an `error` inside. Only the form in seconds counts, such as `7` or `1.5`. A date is ignored, and `retry_after` is then `None`, as without the header. The client only reports the number. Decision 6 says who waits, and how long.
 
 **The key and Python's exceptions.** An httpx error holds the request, and the request holds the key. `raise AIError(...) from None` only hides the httpx error: it stays in `__context__`. So the `except` block returns the `AIError`, and it is raised after the block:
 
@@ -109,6 +111,7 @@ A turn has about 500 to 600 tokens. The default needs 3 to 6 seconds for it. `qw
 ## Decision 2: the validator
 
 - `MAX_LENGTHS` for characters, checked in `length_limits` beside the words. The longest texts in the stories today: title 36, situation 286, option 85, hint 49, lesson 175, log line 103. All 39 turns pass.
+- **Word limits** (changed after the first real run): at most 18 words in an option text, 12 in a hint and 40 in a lesson, before 14, 9 and 29. AI models can't count words exactly, the first design says "about", and the character limits already keep the texts short. `WORD_LIMITS` now holds the highest allowed number, like `MAX_LENGTHS`. A rejection gives the count and the limit, and `TurnRejected.turn` holds the turn if its format was right.
 - **Joined addresses.** A pattern alone misses `ec2-185-220-101-44`, the form that Amazon uses. So code splits every joined name at its dashes and underscores and looks for exactly four numbers in a row, each `0` or 1 to 3 digits without a leading zero. A longer row, a year and `02` are parts of a date.
 - **Addresses in words.** Two or more numbers of 1 to 3 digits with the word "dot" between them.
 - Known false alarms, accepted: a version written `1-2-3-4`, and "version 2 dot 5". The three stories have neither.
@@ -119,15 +122,18 @@ A turn has about 500 to 600 tokens. The default needs 3 to 6 seconds for it. `qw
 `app/prompts/turns.py`, in full in appendix A. `turn_prompt(run, theme, errors)` is pure and returns messages, schema and temperature.
 
 - **It can't drift.** `RULE_TEXTS` has one text for each rule of the validator, built from the validator's constants. A test compares its keys with `RULES` and the two rules outside it.
-- **The example** is `ransomware-clinic`, turn `C`: its sound option isn't the best on uptime or evidence. The lists have no clinic and no file server, so a copy would be easy to see.
+- **The example** is `mailbox-takeover`, turn `A`: its sound option isn't the best on uptime, and all its hints are neutral. (Before the first real run it was `ransomware-clinic`, turn `C`, with the hint "the login stays open", which gives a mistake away.) The lists have no shop and no mailbox, so a copy would be easy to see.
 - **Variety:** 12 companies, 12 incidents and 24 letter orders, picked once per run.
 - **The letter of the sound option is picked by code.** AI models tend to put the best option first, and a player would learn that. Stored stories have the same rule (no rank above B with one letter).
+- **The ideas of the mistakes are picked by code too** (added after the first real run, changed after the user's own two games). In the first real run, almost every turn had the same options: wipe everything, just watch, and stop it and keep the logs. Now `MISTAKES` has 20 ideas in 15 families. Each says which techniques it fits and which meter it improves, and has its good reason and not its flaw, because the AI copies these words into the option. A run gets six families that fit its incident, two for each turn, picked before Turn 1. So all versions of a turn that are prepared share their two ideas, and no family can come twice on any way through the run. A turn without "rebuild" or "wait", the two that the AI likes best, forbids them.
+- **The sound option has no idea from code.** It had one for a short time, but in a ransomware run the idea "ask over a trusted channel" stopped nothing. An idea that fits each situation would need a list for every kind of turn. The simpler way works: the prompt says that the option itself must stop or limit the problem.
+- **The prompt asks for less than the limits** (`AIM_WORDS`): the AI writes more than asked: in the real runs, lessons had 27 to 40 words when 20 were asked.
 - **Rank S can be reached.** It needs +73 points over three turns (#8). With the numbers in the prompt, about 95% of runs that always choose the sound option reach S in a simulation. With slightly lower numbers it was only 28%, so they matter. Whether the AI follows them is for #27.
 - **The schema** has only types, enums and required fields, because strict modes differ. It fixes the turn number and the technique. Lengths are in the prompt.
-- **After a rejected turn** the prompt gets at most 10 broken rules, each cut to 200 characters, because a message can quote AI text. The rejected turn isn't repeated: it would double the input and invites the same turn again.
+- **After a rejected turn** the prompt gets at most 10 broken rules, each cut to 200 characters, because a message can quote AI text. A length is written as "lesson of B: 43 words, at most 40". The rejected turn follows as data, if its format was right, and the AI is asked to correct only the faults (changed after the first real run: without its turn the AI wrote a new one that was too long again). This adds about 600 tokens. After a press of "Try again" the turn is left out: in one real run the AI repeated the same wrong effects eight times, because it was told to keep the rest, and the message "improves no meter" didn't say what to change. Now the message names the numbers, and a press asks for a new turn.
 - The sign `·` in a hint counts as a word for the validator. The prompt says so.
 
-**Size**, with DeepSeek's own tokenizer: 1,629 tokens for the fixed part and 85, 333 and 597 for the rest in Turn 1, 2 and 3, plus 323 for the schema if the provider counts it. The fixed part comes first, so a provider can reuse it.
+**Size** (of the first version; in the later real runs the service counted 2,300 to 3,000 tokens with the schema, and up to 3,500 in a retry), with DeepSeek's own tokenizer: 1,629 tokens for the fixed part and 85, 333 and 597 for the rest in Turn 1, 2 and 3, plus 323 for the schema if the provider counts it. The fixed part comes first, so a provider can reuse it.
 
 ## Decision 4: the page asks, and no request waits
 
@@ -175,7 +181,7 @@ This lock is never held for long here: a run is saved only in Turn 3, when it no
 
 - **12 calls at once** (`MAX_CALLS`): four players who prepare at the same moment. `Places` gives a free place to a needed draft first. `asyncio.Semaphore` can't do that.
 - **60 seconds for a whole turn** (`WRITE_MAX`): two calls of 20 and a pause of 5 fit in 45, which leaves 15 for waiting. After that the player gets the button instead of an endless wait.
-- **Pause before the second attempt:** only for `busy` and `unavailable`, `Retry-After` or 2 seconds, at most 5. The draft has no place in that time.
+- **Pause before the second attempt:** only for `busy` and `unavailable`. It is `Retry-After` in seconds, or 2 without it, and at most 5. The draft has no place in that time.
 
 Two races that the tests must cover:
 1. A place becomes free for a waiting call that was cancelled a moment before. `give()` skips it, or `set_result()` fails and the place is lost.
@@ -200,6 +206,8 @@ In the worst run every first try fails twice, and so does every press but the la
 | `qwen3.8-flash` | $0.0045 | $0.042 |
 
 $5 pays for about 500 normal runs or 49 worst runs at the price limit.
+
+With the longer prompt after the first real run, the price limit gives about $0.011 for a normal run and $0.11 for the worst one. The three complete real runs cost $0.003 to $0.008.
 
 ## Decision 8: the page
 
@@ -287,6 +295,8 @@ A prepared turn takes about 8 KB, so 1,000 runs with three each take about 23 MB
 No database change. Without `OPENROUTER_API_KEY` nothing changes for players. To turn live mode off again, remove the key and restart.
 
 ## Appendix A: `app/prompts/turns.py`
+
+**Changed after the first real run** (the code in the repo counts, and the listing below is the plan): the ideas of the mistakes, the lower targets, the rules for hints, the other example, and the rejected turn in a retry. See decision 3.
 
 ```python
 """The prompt for one live turn (validation spec, Constrained prompt).
@@ -393,7 +403,7 @@ INCIDENTS = (
     (
         "employee identity/SSO",
         "T1566",
-        "several employees typed their password on a false login page",
+        "a false message asks employees to approve a login they did not start",
     ),
     (
         "employee identity/SSO",
@@ -649,6 +659,14 @@ def turn_schema(number: int) -> dict:
 ```
 
 ## Appendix B: `app/api/live.py`
+
+**Changed while building the second half** (the code in the repo counts, and the listing below is the plan):
+- *A run that is dropped.* `RunStore.add()` can't take the run's lock, because a slow save may hold it. So a request could start three drafts just after `stop()`, or move the kept draft out of the list during it, and their calls would go on without an owner. Now `LiveRun` also has its tasks and `dropped`, both used only in the event loop. `drop()` asks the loop to cancel them all, and `_start()` starts nothing for a dropped run.
+- *A server that stops.* `_start()` also starts nothing after `aclose()`.
+- *`Retry-After: 0`* means no pause. `error.retry_after or PAUSE` would have waited 2 seconds.
+- *A start that gets 503.* The page asks `GET /api/live`. If live mode is gone, it shows "Live mode isn't available right now", and otherwise "Can't reach the server."
+- *A live run opened from My runs* never shows lessons, also while the server still has them in memory. Otherwise the text "The debrief of a live run is not saved." would depend on the time.
+
 
 In `RunStore`, `add(run, live=None)` stores it with the run and calls `stop()` on the one it drops, after the shared lock is free. `live(run_id, user_id)` returns it. `Run.waiting` is true if a run isn't finished and has no turn for its path. Reading calls `update(..., live.deliver)` only for a waiting run, so reading during a slow save still doesn't wait.
 

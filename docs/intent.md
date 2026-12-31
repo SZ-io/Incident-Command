@@ -74,7 +74,7 @@ The specs follow the decisions.
 The design wording was unclear here. These readings are confirmed and used in the specs.
 
 1. **Trade-off:** the design says an option "raises" one meter and "lowers" another. The spec says improves and worsens, because lower exposure is good.
-2. **Length limits:** the design says "about" 60 and 15 words. The spec uses them as exact limits.
+2. **Length limits:** the design says "about" 60 and 15 words. The spec uses them as exact limits for the situation (under 60 words). Since 2026-12-31 an option text can have 18 words, a hint 12 and a lesson 40: AI models can't count words exactly, the design says "about", and the character limits already keep the texts short.
 3. **IP ranges:** the design names two reserved ranges. The spec allows only those, so 192.0.2.x and private addresses such as 10.0.0.5 are rejected.
 
 ## Open questions

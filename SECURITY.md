@@ -16,6 +16,15 @@ The key of OpenRouter (`OPENROUTER_API_KEY`) is used only in `app/llm` ([ADR 001
 - It is in no error, traceback or log line of the client. The same holds for the prompt and the answer. Tests check this for every kind of error.
 - A key with the wrong form gives a warning that does not show it.
 - Set a spend cap of $5 on the key at OpenRouter. The code can't do this.
+- The browser learns only whether live mode is offered, and never why a call failed.
+
+## Live mode
+
+- **Known limit: until #26 there is no limit for each player.** Any registered user can start live runs until the cap of the key is used up. So don't set the key on a public server yet.
+- **What limits the cost now:** at most 12 AI calls at once on the server, a price limit for each call, one automatic retry and 3 presses of "Try again" for each turn. A run costs at most about 11 cents ([ADR 0014](docs/adr/0014-live-turns-in-the-background.md)).
+- **What is sent to the AI:** the turns, the choices and the meters of the run. No username, ID or text of a player.
+- **What the AI writes is not trusted.** Code checks each turn, and the page shows it only as text, never as HTML.
+- **What the player can't see before the last choice:** the effects, the lessons, the letter of the sound option and the prepared turns. The letter is also in no log line.
 
 ## Passwords and logins
 

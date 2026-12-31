@@ -19,4 +19,4 @@
 - If every provider within the price limit is down, the call fails. A more expensive model needs another limit in the code.
 - A cancelled or stopped call may still cost money, and the log can't show how much.
 - The spend cap of $5 is set on the key at OpenRouter, not in the code.
-- No real call has been made yet. The error table comes from OpenRouter's documentation.
+- The first real calls, on 2026-12-31, all worked: one test call and 14 calls for turns, with the default model. A turn took 3.1 seconds and cost $0.0004 on average, from $0.0002 to $0.0007. Of the 25 calls in the next three runs, 21 finished, in 3.0 seconds and for $0.0008 on average, and 4 were cancelled by the game. No real error has been seen yet, so the error table still comes only from OpenRouter's documentation.

@@ -153,6 +153,17 @@ A command SHALL send one tiny request with the configured key and model, and sho
 - **WHEN** a test tries to open a network connection
 - **THEN** that test fails, also if the code under test hides the error
 
+### Requirement: A retry corrects the rejected turn
+After a turn that has the right format but breaks a rule, the next attempt SHALL get that turn as data, with the real counts of texts that are too long. A press of "Try again" SHALL ask for a new turn and name the faults, without the old turn, because the AI has just failed to correct it. The rejected turn SHALL NOT be logged.
+
+#### Scenario: Lesson too long
+- **WHEN** a turn is rejected only because the lesson of option B has 43 words
+- **THEN** the second prompt holds the turn and "lesson of B: 43 words, at most 40", and the log says only `length_limits`
+
+#### Scenario: Pressing "Try again" after two rejected attempts
+- **WHEN** both attempts broke the same rule and the player presses "Try again"
+- **THEN** the next prompt names the rule and asks for a new turn, and does not hold the rejected one
+
 ## MODIFIED Requirements
 
 ### Requirement: Live turns
