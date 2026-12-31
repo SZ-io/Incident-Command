@@ -4,12 +4,13 @@ import json
 import re
 from collections.abc import Iterator
 from ipaddress import IPv6Address
-from itertools import combinations
+from itertools import combinations, dropwhile
 from typing import NamedTuple
+from unicodedata import normalize
 
 from pydantic import ValidationError
 
-from .turn import Turn
+from .turn import Turn, visible
 
 MITRE_TECHNIQUES = {
     "T1078": "Valid Accounts",
@@ -46,6 +47,8 @@ DOTTED_ADDRESS = re.compile(
 ALLOWED_ADDRESS = re.compile(
     r"(?:203\.0\.113|198\.51\.100)\.(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])"
 )
+
+HEX_GROUP = re.compile(r"[0-9A-Fa-f]{0,4}")
 
 Faults = Iterator[tuple[str, str]]  # (path, message)
 
@@ -127,7 +130,7 @@ def length_limits(turn: Turn) -> Faults:
 
 def log_line(turn: Turn) -> Faults:
     for i, line in enumerate(turn.logs):
-        if not LOG_LINE.fullmatch(line):
+        if not (LOG_LINE.fullmatch(line) and LOG_LINE.fullmatch(visible(line))):
             yield f"logs.{i}", LOG_LINE_HELP
 
 
@@ -138,15 +141,31 @@ def safe_ip(turn: Turn) -> Faults:
             yield path, f"{address} is not allowed; use 203.0.113.x or 198.51.100.x"
 
 
-def unsafe_addresses(text: str) -> Iterator[str]:
+def plain(text: str) -> str:
+    """The text as a reader sees it: no invisible characters, and ASCII digits and dots."""
+    text = normalize("NFKC", visible(text)).replace("\u3002", ".")
+    return re.sub(r"\d", lambda digit: str(int(digit[0])), text)
+
+
+def unsafe_addresses(written: str) -> Iterator[str]:
+    text = plain(written)
     for address in DOTTED_ADDRESS.findall(text):
-        if not ALLOWED_ADDRESS.fullmatch(address):
+        # An allowed address must also be written in plain form.
+        if not ALLOWED_ADDRESS.fullmatch(address) or address not in written:
             yield address
     # Whole runs only, so that times and ARNs do not match.
     for run in re.findall(r"[0-9A-Za-z:.]+", text):
         # An address may be followed by a full stop or colon, but may also end in "::".
-        if is_ipv6(run.strip(".")) or is_ipv6(run.rstrip(".:")):
-            yield run
+        for address in (run, without_label(run)):
+            if is_ipv6(address.strip(".")) or is_ipv6(address.rstrip(".:")):
+                yield address
+                break
+
+
+def without_label(run: str) -> str:
+    """The rest of "src:2001:db8::1" after "src:". Empty for a name like "s3:::db01"."""
+    groups = list(dropwhile(lambda g: not HEX_GROUP.fullmatch(g), run.split(":")))
+    return ":".join(groups) if groups and groups[0] else ""
 
 
 def is_ipv6(text: str) -> bool:
@@ -191,10 +210,14 @@ def trade_off(turn: Turn) -> Faults:
             )
 
 
+def words(text: str) -> list[str]:
+    return plain(text).casefold().split()
+
+
 def distinct_options(turn: Turn) -> Faults:
     for first, second in combinations(turn.options, 2):
         path = f"options.{second.id}"
-        if first.text.casefold().split() == second.text.casefold().split():
+        if words(first.text) == words(second.text):
             yield path, f"has the same text as option {first.id}"
         pairs = zip(first.effects, second.effects, strict=True)
         if all(abs(a - b) < MIN_DIFFERENCE for (_, a), (_, b) in pairs):

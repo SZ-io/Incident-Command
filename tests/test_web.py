@@ -72,6 +72,7 @@ def test_page_and_its_headers(client):
     assert response.headers["content-type"].startswith("text/html")
     assert response.headers["content-security-policy"] == CSP
     assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["cache-control"] == "no-cache"
     assert response.text == (STATIC / "index.html").read_text(encoding="utf-8")
 
 
@@ -97,6 +98,11 @@ def test_linked_files_load_with_the_right_type(client):
         assert response.status_code == 200, url
         expected = CONTENT_TYPES[Path(url).suffix]
         assert response.headers["content-type"].split(";")[0] == expected, url
+        assert response.headers["cache-control"] == "no-cache", url
+        known = {"If-None-Match": response.headers["etag"]}
+        again = client.get(url, headers=known)
+        assert (again.status_code, again.content) == (304, b""), url
+        assert again.headers["cache-control"] == "no-cache", url
 
 
 def test_every_font_is_linked_and_is_woff2():

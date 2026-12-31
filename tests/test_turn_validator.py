@@ -100,6 +100,9 @@ def test_missing_option_field(field):
         ("options.0.lesson", ""),
         ("options.0.lesson", "   "),
         ("logs.0", " "),
+        ("options.0.lesson", "\u200b"),  # nobody can see it
+        ("title", " \u2060\0 "),
+        ("title", "Leak \ud83d now"),  # half of an emoji
         ("options.0.effects.uptime", 10.5),
         ("options.0.effects.uptime", "10"),
         ("options.0.effects.uptime", True),
@@ -214,6 +217,7 @@ def test_over_a_length_limit(path, value):
         "[02:44:12] CRIT message without a source",
         "[02:44:12] CRIT aws-iam:",
         "[02:44:12] CRIT aws-iam: ",
+        "[02:44:12] CRIT aws-iam: \u200b",
         "[02:44:12] DEBUG aws-iam: message",
         "[02:44:12] crit aws-iam: message",
         "[25:61:00] CRIT aws-iam: message",
@@ -252,6 +256,7 @@ def test_ip_address_in_any_text(path):
         "read arn:aws:s3:::env-backups",
         "used arn:aws:iam::123456789012:role/ci",
         "called std::string and a :: b",
+        "read arn:aws:s3:::db01",
     ],
 )
 def test_allowed_text(text):
@@ -277,6 +282,13 @@ def test_allowed_text(text):
         "2001:db8::",
         "[2001:db8::1]:443",
         "::ffff:203.0.113.7",
+        "185.220.\u200b101.44",
+        "\uff11\uff18\uff15.220.101.44",
+        "185\uff0e220\uff0e101\uff0e44",
+        "185\u3002220\u3002101\u300244",
+        "203.0.\u200b113.7",
+        "src:2001:db8::1",
+        "peer:2001:db8::1.",
     ],
 )
 def test_unsafe_address(address):
@@ -347,6 +359,12 @@ def test_repeated_text():
 def test_same_text_in_another_case():
     turn = make_turn("options.0.text", "Revoke the role")
     turn["options"][1]["text"] = "revoke  the ROLE"
+    assert rejected(turn) == {"distinct_options"}
+
+
+def test_same_text_with_an_invisible_character():
+    text = make_turn()["options"][0]["text"]
+    turn = make_turn("options.2.text", f"{text}\u200b")
     assert rejected(turn) == {"distinct_options"}
 
 

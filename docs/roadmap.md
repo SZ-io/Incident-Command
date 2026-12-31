@@ -1,12 +1,12 @@
 # Roadmap
 
-Milestones and issues from GitHub, as of 2026-12-30. GitHub is the source; every PR updates the status here.
+Milestones and issues from GitHub, as of 2026-12-31. GitHub is the source; every PR updates the status here.
 
 | Milestone | Goal | Status |
 |---|---|---|
 | M0 Setup | Repo, specs, database and CI are ready for game code. | Done, 4 of 4 issues closed |
 | M1 Offline game | A complete offline game in the browser, without AI. Login and saving come in M2. | Done, 10 of 10 issues closed |
-| M2 Accounts and data | Login, saved runs, My runs, the leaderboard, medals with a profile, and a store, then review 1. | In progress, 6 of 7 issues closed |
+| M2 Accounts and data | Login, saved runs, My runs, the leaderboard, medals with a profile, and a store, then review 1. | Done, 7 of 7 issues closed |
 | M3 Live AI | AI-written turns and debrief with retry, prefetch, limits and key safety, then review 2. | Not started, 0 of 9 issues closed |
 | M4 Finish | Remaining fixes, deployment, docs and demo. | Not started, 0 of 5 issues closed |
 
@@ -44,14 +44,14 @@ Milestones and issues from GitHub, as of 2026-12-30. GitHub is the source; every
 | [#19](https://github.com/SZ-io/Incident-Command/issues/19) | Login UI | Done |
 | [#48](https://github.com/SZ-io/Incident-Command/issues/48) | Achievements and profile | Done |
 | [#49](https://github.com/SZ-io/Incident-Command/issues/49) | Store | Done |
-| [#20](https://github.com/SZ-io/Incident-Command/issues/20) | Review 1 and M2 verification | Open |
+| [#20](https://github.com/SZ-io/Incident-Command/issues/20) | Review 1 and M2 verification | Done |
 
 ## M3 Live AI
 
 | Issue | Title | Status |
 |---|---|---|
 | [#21](https://github.com/SZ-io/Incident-Command/issues/21) | OpenRouter client | Open |
-| [#22](https://github.com/SZ-io/Incident-Command/issues/22) | Prompt and technique list | Open |
+| [#22](https://github.com/SZ-io/Incident-Command/issues/22) | Prompt and technique list. Its plan also decides two open gaps of the validator: a character limit and hidden forms of addresses ([details](verification/M2-accounts-and-data.md#open)) | Open |
 | [#23](https://github.com/SZ-io/Incident-Command/issues/23) | Live turns and retry | Open |
 | [#24](https://github.com/SZ-io/Incident-Command/issues/24) | Prefetch | Open |
 | [#25](https://github.com/SZ-io/Incident-Command/issues/25) | AI debrief | Open |
@@ -64,7 +64,7 @@ Milestones and issues from GitHub, as of 2026-12-30. GitHub is the source; every
 
 | Issue | Title | Status |
 |---|---|---|
-| [#30](https://github.com/SZ-io/Incident-Command/issues/30) | Fix review findings | Open |
+| [#30](https://github.com/SZ-io/Incident-Command/issues/30) | Fix review findings. From review 1: limit the requests at once, refuse large request bodies, and run the database tests on Postgres in CI ([details](verification/M2-accounts-and-data.md#open)) | Open |
 | [#31](https://github.com/SZ-io/Incident-Command/issues/31) | Deploy and auto-deploy | Open |
 | [#32](https://github.com/SZ-io/Incident-Command/issues/32) | README and docs | Open |
 | [#33](https://github.com/SZ-io/Incident-Command/issues/33) | Demo | Open |
