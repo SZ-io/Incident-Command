@@ -12,6 +12,9 @@ from sqlalchemy.orm import Session
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_URL = f"sqlite:///{ROOT / 'incident_command.db'}"
 
+POOL_SIZE = 5  # connections that stay open
+MAX_CONNECTIONS = 15  # also the number of requests that use the database at once
+
 
 def database_url() -> URL:
     """DATABASE_URL from the environment, then .env, then a local SQLite file.
@@ -25,6 +28,13 @@ def database_url() -> URL:
     return url
 
 
+def pool_settings(url: URL) -> dict[str, int]:
+    # A SQLite database in memory has another kind of pool, without these settings.
+    if url.get_backend_name() == "sqlite" and url.database in {None, "", ":memory:"}:
+        return {}
+    return {"pool_size": POOL_SIZE, "max_overflow": MAX_CONNECTIONS - POOL_SIZE}
+
+
 def make_engine(url: URL) -> Engine:
     # The browser gives up after 15 seconds, so the server gives up earlier.
     # SQLite does not know this setting.
@@ -33,7 +43,11 @@ def make_engine(url: URL) -> Engine:
     # pre_ping: Neon drops idle connections, so check one before using it.
     # hide_parameters: a failed query must not write a password hash to the log.
     engine = create_engine(
-        url, pool_pre_ping=True, connect_args=connect_args, hide_parameters=True
+        url,
+        pool_pre_ping=True,
+        connect_args=connect_args,
+        hide_parameters=True,
+        **pool_settings(url),
     )
     if engine.dialect.name == "sqlite":
 

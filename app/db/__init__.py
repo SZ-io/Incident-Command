@@ -8,7 +8,13 @@ from .accounts import (
     find_token_user,
     find_user,
 )
-from .engine import database_url, get_engine, get_session, make_engine
+from .engine import (
+    MAX_CONNECTIONS,
+    database_url,
+    get_engine,
+    get_session,
+    make_engine,
+)
 from .models import Base, Purchase, Run, Token, Upload, User
 from .profiles import (
     UPLOAD,
@@ -24,6 +30,7 @@ from .purchases import PurchaseFailed, add_purchase, list_purchases, lock_user
 from .runs import SaveFailed, find_run, leaderboard, list_runs, save_run
 
 __all__ = [
+    "MAX_CONNECTIONS",
     "UPLOAD",
     "Base",
     "Purchase",

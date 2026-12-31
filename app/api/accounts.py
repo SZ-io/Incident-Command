@@ -6,8 +6,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app import auth, db
-from app.db import Session, User, get_session
+from app.db import User
 
+from .limits import DbSession
 from .pictures import EVERY_SECRET, frame_view, picture_view
 from .schemas import LoginRequest, LoginView, RegisteredView, RegisterRequest
 
@@ -17,7 +18,6 @@ NOT_LOGGED_IN = {401: {"description": "Not logged in"}}
 WRONG_LOGIN = {401: {"description": "Wrong username or password"}}
 NAME_TAKEN = {409: {"description": "The username is taken, in any letter case"}}
 
-DbSession = Annotated[Session, Depends(get_session)]
 # auto_error=False: a missing token gets this app's own 401 below.
 Credentials = Annotated[
     HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))

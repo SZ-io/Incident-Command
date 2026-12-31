@@ -1,6 +1,7 @@
 from .accounts import current_user
 from .accounts import router as accounts_router
 from .errors import invalid_request
+from .limits import database_places
 from .profile import router as profile_router
 from .routes import router
 from .shop import router as store_router
@@ -11,6 +12,7 @@ __all__ = [
     "RunStore",
     "accounts_router",
     "current_user",
+    "database_places",
     "invalid_request",
     "profile_router",
     "router",

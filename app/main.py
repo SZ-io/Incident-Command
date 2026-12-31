@@ -12,6 +12,7 @@ from app.stories import load_stories
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.stories = load_stories()  # a bad story stops the app here
     app.state.runs = api.RunStore()
+    app.state.database_places = api.database_places()
     yield
 
 
