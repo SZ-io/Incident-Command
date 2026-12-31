@@ -131,7 +131,8 @@ def make_choice(
         after = run.choose(body.turn, body.option)
         if not after.finished:
             return after.with_turn(stories[after.story_id].turns[after.path])
-        path = save_finished(session, after)  # the path of the record that counts
+        # The path of the record that counts.
+        path = save_finished(session, after, stories[after.story_id])
         return run.choose(body.turn, path[-1])
 
     try:

@@ -9,6 +9,7 @@ from app.game import (
     Turn,
     apply_effects,
     rank,
+    rank_note,
     score,
     validate_turn,
 )
@@ -94,6 +95,24 @@ def test_score(meters, expected):
 )
 def test_rank_boundaries(points, expected):
     assert rank(points) == expected
+
+
+@pytest.mark.parametrize(
+    ("points", "money", "expected", "note"),
+    [
+        (90, "lost", "C", "Rank lowered from S to C because the money was lost."),
+        (60, "lost", "C", "Rank lowered from B to C because the money was lost."),
+        (59, "lost", "C", None),
+        (90, "at_risk", "B", "Rank lowered from S to B because the money may be lost."),
+        (75, "at_risk", "B", "Rank lowered from A to B because the money may be lost."),
+        (74, "at_risk", "B", None),
+        (59, "at_risk", "C", None),
+        (90, None, "S", None),
+    ],
+)
+def test_rank_cap_for_lost_money(points, money, expected, note):
+    final = rank(points, money)
+    assert (final, rank_note(points, final)) == (expected, note)
 
 
 def test_rank_after_rounding():

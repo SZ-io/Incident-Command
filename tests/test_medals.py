@@ -6,9 +6,10 @@ from uuid import UUID, uuid4
 import pytest
 
 from app.game import MEDALS, FinishedRun, Meters, Run, rank, score, standings
-from app.stories import load_stories
+from app.stories import Story, load_stories
 
-STORY = load_stories()["cicd-token-leak"]
+STORIES = load_stories()
+STORY = STORIES["cicd-token-leak"]
 PATHS = ["".join(path) for path in product("ABC", repeat=3)]
 
 
@@ -27,15 +28,16 @@ def make_run(path: str = "AAA", points: int = 70, **changes) -> FinishedRun:
     return FinishedRun(**(values | changes))
 
 
-def played(path: str) -> FinishedRun:
-    """A finished run of the real story."""
-    run = Run(uuid4(), 1, "offline", STORY.id, (STORY.turns[""],))
+def played(path: str, story: Story = STORY) -> FinishedRun:
+    """A finished run of a real story."""
+    run = Run(uuid4(), 1, "offline", story.id, (story.turns[""],))
     for turn, option in enumerate(path, start=1):
         run = run.choose(turn, option)
         if not run.finished:
-            run = run.with_turn(STORY.turns[run.path])
+            run = run.with_turn(story.turns[run.path])
     points = score(run.meters)
-    return FinishedRun(run.id, STORY.id, path, run.meters, rank(points), points)
+    final = rank(points, story.money.get(path))
+    return FinishedRun(run.id, story.id, path, run.meters, final, points)
 
 
 def earned(*runs: FinishedRun) -> set[str]:
@@ -102,8 +104,11 @@ def test_several_medals_in_one_run_of_the_real_story():
     assert earned(run) == {"first", "good", "perfect", "uptime", "evidence", "locked"}
 
 
-def test_every_medal_can_be_earned_in_the_real_story():
-    assert earned(*map(played, PATHS)) == {medal.id for medal in MEDALS}
+@pytest.mark.parametrize("story", STORIES.values(), ids=STORIES)
+def test_every_medal_can_be_earned_in_each_stored_story(story):
+    assert earned(*(played(path, story) for path in PATHS)) == {
+        medal.id for medal in MEDALS
+    }
 
 
 def test_explorer_is_earned_by_the_tenth_path():

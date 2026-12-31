@@ -1,0 +1,462 @@
+{
+  "title": "Mailbox takeover",
+  "intro": "It is 09:12. You are the Incident Commander for an online shop. An alert says someone at an unknown address is logged in to a mailbox in accounting. Today's supplier payments leave at 10:00. You have three decisions.",
+  "money": {
+    "AAA": "lost",
+    "ABB": "lost",
+    "ACA": "lost",
+    "BAA": "lost",
+    "BBC": "lost",
+    "BCA": "lost",
+    "BCB": "lost",
+    "CCA": "lost",
+    "AAC": "at_risk",
+    "CCB": "at_risk",
+    "CCC": "at_risk"
+  },
+  "turns": {
+    "": {
+      "turn": 1,
+      "title": "Someone else is reading Robin's mail",
+      "mitre": "T1078",
+      "situation": "This morning Robin in accounting typed their password into a fake login page. Someone at 203.0.113.50 has been logged in to Robin's mailbox since 08:52 and opens mails about invoices. Robin is working in the same mailbox. Supplier payments leave at 10:00.",
+      "logs": [
+        "[09:08:20] WARN web-filter: robin@shop.example typed a password into shop-login.example at 08:47",
+        "[09:10:45] INFO mail-audit: 14 mails opened from 203.0.113.50, search word 'invoice'",
+        "[09:12:05] ALERT mail-login: robin@shop.example open from unknown address 203.0.113.50 since 08:52"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Change Robin's password now and let Robin keep working in the mailbox",
+          "hint": "Robin keeps working · the mailbox stays in use",
+          "effects": { "uptime": 5, "exposure": 15, "evidence": -5, "speed": 5 },
+          "lesson": "A new password stops new logins, but not always one that is already open. The intruder's login, the forwarding rule and the fake payment request to Sam stayed open."
+        },
+        {
+          "id": "B",
+          "text": "End every open login to Robin's mailbox and lock it for now",
+          "hint": "closes the mailbox · Robin cannot work",
+          "effects": { "uptime": -15, "exposure": -10, "evidence": 0, "speed": 20 },
+          "lesson": "Ending the logins cut the intruder off, but Robin could not work. The forwarding rule was still copying mail, and the fake payment request to Sam was still waiting."
+        },
+        {
+          "id": "C",
+          "text": "Save the login and mail records first, and leave the mailbox open",
+          "hint": "keeps the proof · nothing is closed yet",
+          "effects": { "uptime": 0, "exposure": 15, "evidence": 25, "speed": -10 },
+          "lesson": "The records later proved every step of the attack. But meanwhile the intruder's login, the forwarding rule and the fake payment request to Sam all stayed open."
+        }
+      ]
+    },
+    "A": {
+      "turn": 2,
+      "title": "New password, same intruder",
+      "mitre": "T1078",
+      "situation": "Robin has a new password, but the intruder is still reading the mailbox. Their login from 08:52 was already open, and the new password did not end it. Now they are writing to Sam, who prepares the payments. Supplier payments leave at 10:00.",
+      "logs": [
+        "[09:16:10] INFO mail-login: new password set for robin@shop.example",
+        "[09:18:25] WARN mail-login: login from 203.0.113.50, open since 08:52, still active",
+        "[09:20:40] ALERT mail-audit: 203.0.113.50 is writing to sam@shop.example as robin@shop.example"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Turn on a second login step for Robin, starting with the next login",
+          "hint": "protects new logins · Robin needs more time",
+          "effects": { "uptime": -5, "exposure": 15, "evidence": -5, "speed": 5 },
+          "lesson": "A second step protected the next login, but the intruder's open login never had to pass it. The forwarding rule and the fake payment request were left too."
+        },
+        {
+          "id": "B",
+          "text": "Mail Robin and Sam a warning about messages sent from Robin's mailbox",
+          "hint": "informs both colleagues · the answer takes time",
+          "effects": { "uptime": 0, "exposure": 20, "evidence": 5, "speed": -15 },
+          "lesson": "The warning went to Robin's mailbox, so the intruder read it too. A phone call was safer. Their login, the forwarding rule and the fake payment request stayed open."
+        },
+        {
+          "id": "C",
+          "text": "End all of Robin's open logins, then check the mailbox for changes",
+          "hint": "closes the open logins · interrupts Robin's work",
+          "effects": { "uptime": -10, "exposure": -20, "evidence": 15, "speed": 10 },
+          "lesson": "Ending the logins removed the intruder, and the check found the forwarding rule and the fake request to Sam. The payment itself still had to be stopped."
+        }
+      ]
+    },
+    "B": {
+      "turn": 2,
+      "title": "Mailbox locked, mail still leaving",
+      "mitre": "T1567",
+      "situation": "The intruder is out, but Robin cannot work. A locked mailbox still receives mail, and a forwarding rule that the intruder added is still active. It sends a copy of every incoming mail about invoices to an outside webmail address. Supplier payments leave at 10:00.",
+      "logs": [
+        "[09:16:05] INFO mail-login: robin@shop.example locked, login from 203.0.113.50 ended",
+        "[09:18:30] ALERT mail-rules: rule added at 08:58 still copies invoice mails to webmail.example",
+        "[09:20:15] WARN mail-rules: new invoice mail to robin@shop.example copied to webmail.example"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Copy the rule, delete it, then read what was sent from the mailbox",
+          "hint": "keeps the proof · Robin waits longer",
+          "effects": { "uptime": -5, "exposure": 0, "evidence": 25, "speed": 10 },
+          "lesson": "The copy kept the proof, and the sent mail showed the real goal: the payment. Sam could still be reached before the supplier's bank account was changed."
+        },
+        {
+          "id": "B",
+          "text": "Delete the whole mailbox and set up a new one for Robin",
+          "hint": "Robin can work soon · old mails are lost",
+          "effects": { "uptime": 10, "exposure": 5, "evidence": -25, "speed": 5 },
+          "lesson": "Robin could work again quickly, but deleting the mailbox also deleted the proof. Nobody saw the fake request to redirect a supplier payment, so the payment stayed open."
+        },
+        {
+          "id": "C",
+          "text": "Give Robin a new password and open the mailbox again for work",
+          "hint": "Robin can work again · less time to check",
+          "effects": { "uptime": 15, "exposure": 20, "evidence": -10, "speed": -5 },
+          "lesson": "The new password did not remove the forwarding rule, which kept copying mail to the intruder. Nobody noticed the fake request to Sam, so the payment stayed open too."
+        }
+      ]
+    },
+    "C": {
+      "turn": 2,
+      "title": "A request Robin never wrote",
+      "mitre": "T1078",
+      "situation": "The records show what the intruder did. A forwarding rule copies mails about invoices to an outside address, and a 09:05 mail in Robin's name asks Sam to pay your box supplier, Boxwillow, into a new bank account. The intruder is still logged in. Supplier payments leave at 10:00.",
+      "logs": [
+        "[09:16:20] INFO mail-audit: login and mail records of robin@shop.example saved",
+        "[09:18:45] WARN mail-rules: rule added at 08:58 copies invoice mails to webmail.example",
+        "[09:20:10] ALERT mail-audit: 09:05 mail to Sam, 'new account for Boxwillow', sent from 203.0.113.50",
+        "[09:20:55] WARN mail-login: login from 203.0.113.50 still active"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Call Sam to stop the payment first, and deal with the mailbox later",
+          "hint": "protects the payment · the mailbox waits",
+          "effects": { "uptime": -5, "exposure": 10, "evidence": 0, "speed": 15 },
+          "lesson": "Stopping the payment first was sensible and protected the money. But the login and the forwarding rule stayed open, so the intruder could try something else."
+        },
+        {
+          "id": "B",
+          "text": "End the login, change the password, delete the rule, then call Sam",
+          "hint": "closes the mailbox first · Sam hears later",
+          "effects": { "uptime": -10, "exposure": -25, "evidence": 10, "speed": 20 },
+          "lesson": "Closing the login, the password and the forwarding rule together left the intruder no way back. Sam heard about the fake request by phone, so the payment was stopped."
+        },
+        {
+          "id": "C",
+          "text": "Watch the open login for ten more minutes to see the full plan",
+          "hint": "may show more · the login stays open",
+          "effects": { "uptime": 0, "exposure": 20, "evidence": 15, "speed": -20 },
+          "lesson": "You already knew the plan. While you watched, Sam paid 48,000 dollars to the wrong account at 09:33, and the login and the forwarding rule stayed open."
+        }
+      ]
+    },
+    "AA": {
+      "turn": 3,
+      "title": "Robin's name on a fake mail",
+      "mitre": "T1078",
+      "situation": "The second login step only applies to the next login, so the intruder is still in Robin's mailbox. In Robin's name, they sent the fake login page to 30 colleagues. Two of them typed their passwords, so three mailboxes are now affected. Supplier payments leave at 10:00.",
+      "logs": [
+        "[09:31:15] ALERT mail-audit: 30 mails with a link to shop-login.example sent from 203.0.113.50",
+        "[09:34:50] WARN web-filter: 2 colleagues typed a password into shop-login.example",
+        "[09:37:30] CRIT mail-login: unknown logins in 3 mailboxes, robin@shop.example open since 08:52"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Pull back the mail and ask everyone to choose a new password today",
+          "hint": "reaches everyone fast · new passwords take time",
+          "effects": { "uptime": 0, "exposure": 20, "evidence": -10, "speed": 10 },
+          "lesson": "New passwords by tonight came too late. The open logins and the forwarding rule kept working, nobody stopped the fake payment, and 48,000 dollars were lost."
+        },
+        {
+          "id": "B",
+          "text": "Secure all three mailboxes: new passwords, all logins ended, unknown rules deleted",
+          "hint": "covers three mailboxes · three people must wait",
+          "effects": { "uptime": -10, "exposure": -20, "evidence": 15, "speed": 5 },
+          "lesson": "All three mailboxes were closed to the intruder. The check also found the forwarding rule and the fake request to Sam, just in time to stop the payment."
+        },
+        {
+          "id": "C",
+          "text": "Switch off mail for the whole company until every mailbox is checked",
+          "hint": "stops the fake mail · nobody can use mail",
+          "effects": { "uptime": -25, "exposure": -20, "evidence": 0, "speed": 15 },
+          "lesson": "The fake mail stopped, but everyone lost mail because of three mailboxes. Nobody had found the forwarding rule or the changed bank account, so 48,000 dollars may be lost."
+        }
+      ]
+    },
+    "AB": {
+      "turn": 3,
+      "title": "The intruder answered your warning",
+      "mitre": "T1078",
+      "situation": "The intruder read your warning and told Sam, in Robin's name, that it was only a test. So Sam followed an earlier fake request: 48,000 dollars for Boxwillow, your box supplier, now go to a new bank account at 10:00. The intruder is still logged in.",
+      "logs": [
+        "[09:31:20] WARN mail-audit: warning to Robin and Sam was opened at 09:23 from 203.0.113.50",
+        "[09:33:10] ALERT mail-audit: 09:24 mail to Sam, 'that was only a test', sent from 203.0.113.50",
+        "[09:36:45] CRIT pay-system: Boxwillow account changed at 09:25, 48,000 dollars leave at 10:00"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Phone Sam to stop the payment, then end all of Robin's open logins",
+          "hint": "reaches Sam directly · Robin loses access",
+          "effects": { "uptime": -10, "exposure": -20, "evidence": 15, "speed": 10 },
+          "lesson": "The intruder could not read or answer a phone call, so the 48,000 dollars were safe and the logins ended. The forwarding rule still had to be removed."
+        },
+        {
+          "id": "B",
+          "text": "Mail Sam again from your own mailbox and wait for a clear answer",
+          "hint": "uses a different mailbox · you wait for Sam",
+          "effects": { "uptime": 0, "exposure": 20, "evidence": 5, "speed": -20 },
+          "lesson": "The intruder had already used mail to fool Sam. While you waited, 48,000 dollars left at 10:00 and were lost. The login and the forwarding rule stayed open."
+        },
+        {
+          "id": "C",
+          "text": "Lock Robin's mailbox and stop every payment that is planned for today",
+          "hint": "stops all payments · every supplier waits",
+          "effects": { "uptime": -20, "exposure": -20, "evidence": 0, "speed": 15 },
+          "lesson": "Stopping every payment kept the 48,000 dollars safe, but suppliers who were not involved went unpaid. The forwarding rule was still active in the locked mailbox."
+        }
+      ]
+    },
+    "AC": {
+      "turn": 3,
+      "title": "One payment, one new account",
+      "mitre": "T1078",
+      "situation": "The intruder is out, and their rule that copied mail outside is gone. Robin's sent mail shows a request from 09:05: in Robin's name, the intruder asked Sam to pay Boxwillow, your box supplier, into a new bank account. Sam has already changed it. 48,000 dollars leave at 10:00.",
+      "logs": [
+        "[09:31:30] INFO mail-rules: rule that copied invoice mails to webmail.example deleted",
+        "[09:33:05] WARN mail-audit: 09:05 mail to Sam, 'new account for Boxwillow', sent from 203.0.113.50",
+        "[09:35:50] ALERT pay-system: Boxwillow account changed at 09:25, 48,000 dollars leave at 10:00"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Call the number in the request and ask Boxwillow to confirm the account",
+          "hint": "one call may settle it · payments go on",
+          "effects": { "uptime": 0, "exposure": 25, "evidence": 5, "speed": -15 },
+          "lesson": "The intruder wrote the request, so its phone number led back to them, and they confirmed the account. The payment went ahead, and 48,000 dollars were lost."
+        },
+        {
+          "id": "B",
+          "text": "Stop all of today's payments until every supplier account has been checked",
+          "hint": "checks every account · every supplier waits",
+          "effects": { "uptime": -20, "exposure": -10, "evidence": 0, "speed": 15 },
+          "lesson": "The 48,000 dollars were safe, but every supplier had to wait because of one changed account. Stopping that one payment would have been enough."
+        },
+        {
+          "id": "C",
+          "text": "Stop this payment, then call Boxwillow on the number in the contract",
+          "hint": "other payments continue · Boxwillow waits longer",
+          "effects": { "uptime": -5, "exposure": -10, "evidence": 15, "speed": 10 },
+          "lesson": "A number you already had reached the real Boxwillow; never use one from the request. The 48,000 dollars were safe, and the other suppliers were paid on time."
+        }
+      ]
+    },
+    "BA": {
+      "turn": 3,
+      "title": "The caller knows your invoice",
+      "mitre": "T1078",
+      "situation": "Robin's mailbox is locked and the rule is gone. At 09:05 the intruder asked Sam, in Robin's name, to pay your box supplier Boxwillow into a new bank account. Sam has not changed it yet. Now a caller who claims to be from Boxwillow wants 48,000 dollars today.",
+      "logs": [
+        "[09:31:05] INFO mail-rules: forwarding rule of robin@shop.example copied and deleted",
+        "[09:32:40] WARN mail-audit: 09:05 mail to Sam, 'new account for Boxwillow', sent from 203.0.113.50",
+        "[09:34:12] ALERT phone-desk: caller for Sam, says Boxwillow, asks about invoice 2291"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Let Sam test the caller with questions about invoice 2291 before anything is paid",
+          "hint": "tests the caller · the call goes on",
+          "effects": { "uptime": 0, "exposure": 25, "evidence": -15, "speed": 5 },
+          "lesson": "The caller knew every answer, because the intruder had read the invoices in Robin's mailbox. Sam believed them and paid the wrong account, and 48,000 dollars were lost."
+        },
+        {
+          "id": "B",
+          "text": "Hang up, call the contract's number, then reopen the mailbox with a new password",
+          "hint": "uses a number you trust · takes longer",
+          "effects": { "uptime": 15, "exposure": 0, "evidence": 20, "speed": -5 },
+          "lesson": "The number in the contract reached the real Boxwillow, who had not changed banks. It took longer, but the right account was paid and Robin could work again."
+        },
+        {
+          "id": "C",
+          "text": "Stop all supplier payments today, and warn every supplier about the attack by mail",
+          "hint": "no money leaves · every supplier waits",
+          "effects": { "uptime": -25, "exposure": 0, "evidence": -5, "speed": 20 },
+          "lesson": "Stopping everything kept the money safe, but suppliers who were not involved went unpaid. One call to Boxwillow on a known number would have been enough."
+        }
+      ]
+    },
+    "BB": {
+      "turn": 3,
+      "title": "Sam has a question",
+      "mitre": "T1078",
+      "situation": "Robin is working in a new mailbox. Sam asks if the new bank account for Boxwillow, your box supplier, is right, because 48,000 dollars go there at 10:00. Robin never asked for a new account. The old mailbox, with the proof of who did it, is gone.",
+      "logs": [
+        "[09:31:40] INFO mail-admin: old mailbox of robin@shop.example deleted, new one in use",
+        "[09:34:25] WARN pay-system: Boxwillow account changed at 09:25, 48,000 dollars leave at 10:00",
+        "[09:37:05] ALERT mail-audit: Sam to Robin, 'is the new account for Boxwillow right?'"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Stop the payment, save Sam's copy of the mail, then call Boxwillow",
+          "hint": "keeps a copy · the supplier waits",
+          "effects": { "uptime": -5, "exposure": -10, "evidence": 25, "speed": 5 },
+          "lesson": "The person who receives a mail still has it, so Sam's copy replaced part of the lost proof. The payment was stopped, and the 48,000 dollars were safe."
+        },
+        {
+          "id": "B",
+          "text": "Change the account back, pay on time, and close the case today",
+          "hint": "Boxwillow is paid on time · the search ends",
+          "effects": { "uptime": 5, "exposure": 5, "evidence": -15, "speed": 10 },
+          "lesson": "The 48,000 dollars went to the right account on time. But nobody checked what else the intruder had asked for, so other fake requests could still be open."
+        },
+        {
+          "id": "C",
+          "text": "Ask the bank to block the new account, and keep today's payments running",
+          "hint": "other suppliers get paid · depends on the bank",
+          "effects": { "uptime": 5, "exposure": 25, "evidence": -10, "speed": -20 },
+          "lesson": "Your bank could not simply block an account at another bank. The payment was not stopped, so 48,000 dollars left at 10:00 and were lost."
+        }
+      ]
+    },
+    "BC": {
+      "turn": 3,
+      "title": "Refund list copied to a stranger",
+      "mitre": "T1567",
+      "situation": "The intruder is out and Robin is working again, but the forwarding rule is still active. A colleague mailed Robin the monthly refund list, with invoice numbers and customers' bank details. The rule sent a copy to the outside address. Supplier payments leave at 10:00.",
+      "logs": [
+        "[09:31:50] INFO mail-login: robin@shop.example open again with a new password",
+        "[09:35:15] CRIT mail-rules: mail 'monthly refund list' copied to webmail.example",
+        "[09:36:20] WARN mail-rules: rule added at 08:58 still active, 9 mails copied so far"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Block the outside address in the mail filter and let Robin work on",
+          "hint": "Robin keeps working · covers one address",
+          "effects": { "uptime": 5, "exposure": 10, "evidence": -10, "speed": 5 },
+          "lesson": "Copies to that address stopped, but the forwarding rule stayed. Nobody saw that a supplier's bank account had been changed, so 48,000 dollars left at 10:00 and were lost."
+        },
+        {
+          "id": "B",
+          "text": "Lock the mailbox again and look for the cause of this tomorrow morning",
+          "hint": "closes the mailbox now · Robin cannot work",
+          "effects": { "uptime": -20, "exposure": -5, "evidence": -5, "speed": 15 },
+          "lesson": "A lock does not stop a forwarding rule, so mail was still copied while Robin could not work. Nobody noticed the changed payment, and 48,000 dollars were lost."
+        },
+        {
+          "id": "C",
+          "text": "Save and delete the rule, then go through every mail that it copied",
+          "hint": "shows what was copied · reading takes time",
+          "effects": { "uptime": -5, "exposure": -15, "evidence": 25, "speed": -5 },
+          "lesson": "The copied mails showed which customers to warn. One was Sam's reply about a new bank account, so the payment was stopped and the 48,000 dollars were safe."
+        }
+      ]
+    },
+    "CA": {
+      "turn": 3,
+      "title": "The password in an old mail",
+      "mitre": "T1552",
+      "situation": "Sam has put the payment on hold. But the intruder is still logged in to Robin's mailbox, and the forwarding rule is still active. In an old mail, they found the password that accounting shares for the payment system. They have just tried it from 198.51.100.77.",
+      "logs": [
+        "[09:31:35] INFO pay-system: payment of 48,000 dollars to Boxwillow put on hold by Sam",
+        "[09:35:40] WARN mail-audit: old mail 'password for the payment system' opened from 203.0.113.50",
+        "[09:38:10] CRIT pay-system: login with the shared password tried from 198.51.100.77"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Change the shared password now, and follow what the open login does next",
+          "hint": "secures the payment system · the login stays open",
+          "effects": { "uptime": -5, "exposure": 15, "evidence": 5, "speed": 10 },
+          "lesson": "The new password protected the payment system, and the money was safe. But the login and the forwarding rule stayed open, so the intruder could find the next secret."
+        },
+        {
+          "id": "B",
+          "text": "Shut down the payment system and end every open login in accounting",
+          "hint": "ends all access at once · accounting stands still",
+          "effects": { "uptime": -25, "exposure": -15, "evidence": -5, "speed": 20 },
+          "lesson": "The intruder's login ended and the money was safe, but nobody could pay or work. The forwarding rule kept running, and neither stolen password had been changed."
+        },
+        {
+          "id": "C",
+          "text": "End the login, change both passwords, and delete the intruder's forwarding rule",
+          "hint": "covers both systems · work stops for a while",
+          "effects": { "uptime": -10, "exposure": -20, "evidence": 10, "speed": 10 },
+          "lesson": "The login, both passwords and the forwarding rule were closed together, and the money was safe. Passwords do not belong in mails, where an intruder can find them."
+        }
+      ]
+    },
+    "CB": {
+      "turn": 3,
+      "title": "The supplier folder was opened too",
+      "mitre": "T1530",
+      "situation": "The intruder's login is closed, the forwarding rule is gone, and Sam has put the payment on hold. But the saved records also show that at 09:07 the intruder opened the shared folder with all supplier contracts and bank details. These details could help them fake another request.",
+      "logs": [
+        "[09:32:15] INFO mail-login: login from 203.0.113.50 ended, forwarding rule deleted",
+        "[09:33:30] INFO pay-system: payment of 48,000 dollars to Boxwillow put on hold by Sam",
+        "[09:37:20] ALERT file-audit: folder with supplier contracts opened at 09:07 from 203.0.113.50"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Phone the suppliers in the folder and compare every stored bank account",
+          "hint": "reaches every supplier · payments wait meanwhile",
+          "effects": { "uptime": -5, "exposure": 0, "evidence": 15, "speed": 20 },
+          "lesson": "The suppliers were warned before anyone could use their details, and every stored account was checked. The price was that payments waited during the calls."
+        },
+        {
+          "id": "B",
+          "text": "Wait for a sign that the files are misused before you alarm anyone",
+          "hint": "work goes on · suppliers hear nothing yet",
+          "effects": { "uptime": 10, "exposure": 25, "evidence": 0, "speed": -20 },
+          "lesson": "Work went on, but the stolen supplier details stayed a risk. The first sign of misuse could be a lost payment to another supplier, so warn people early."
+        },
+        {
+          "id": "C",
+          "text": "Take the whole shared folder offline and stop all payments this week",
+          "hint": "closes the folder fast · accounting cannot work",
+          "effects": { "uptime": -25, "exposure": -5, "evidence": -10, "speed": 25 },
+          "lesson": "The intruder had already read the files, so closing the folder could not undo that. Work stopped, and the suppliers were not warned that their details were stolen."
+        }
+      ]
+    },
+    "CC": {
+      "turn": 3,
+      "title": "Sam paid early",
+      "mitre": "T1078",
+      "situation": "While you watched, the intruder told Sam, in Robin's name, that the payment was urgent. At 09:33 Sam sent 48,000 dollars meant for Boxwillow to the new bank account, ahead of the other payments. The intruder is still logged in, and the forwarding rule is still active.",
+      "logs": [
+        "[09:31:10] WARN mail-audit: mail to Sam, 'urgent, please pay Boxwillow now', sent from 203.0.113.50",
+        "[09:33:00] CRIT pay-system: 48,000 dollars sent to the new account for Boxwillow",
+        "[09:36:30] ALERT mail-login: login from 203.0.113.50 and forwarding rule still active"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "text": "Cancel the payment in your own system and correct the supplier's account",
+          "hint": "quick to do · changes the payment record",
+          "effects": { "uptime": 0, "exposure": 25, "evidence": -10, "speed": 5 },
+          "lesson": "Only the bank can try to recover sent money, so changing your records did not help. The 48,000 dollars were lost. The login and the forwarding rule stayed open."
+        },
+        {
+          "id": "B",
+          "text": "Call the bank to get the payment back, then lock Robin's mailbox",
+          "hint": "reaches the bank fast · Robin cannot work",
+          "effects": { "uptime": -10, "exposure": -20, "evidence": 5, "speed": 25 },
+          "lesson": "A bank has the best chance in the first hours, so the call came first. The 48,000 dollars may still be lost, and the forwarding rule was still active."
+        },
+        {
+          "id": "C",
+          "text": "Lock the mailbox, then write the bank a full report with the records",
+          "hint": "gives the bank details · writing takes time",
+          "effects": { "uptime": -5, "exposure": -10, "evidence": 20, "speed": -20 },
+          "lesson": "The report was useful, but it reached the bank late, so the 48,000 dollars are probably lost. The forwarding rule was still active in the locked mailbox."
+        }
+      ]
+    }
+  }
+}

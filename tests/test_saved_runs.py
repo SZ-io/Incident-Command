@@ -7,6 +7,7 @@ from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import UTC, datetime
+from itertools import product
 from threading import Event
 from uuid import UUID, uuid4
 
@@ -22,7 +23,9 @@ from app.db import Run, SaveFailed, User
 from app.main import app
 from app.stories import Story, load_stories
 
-STORY = load_stories()["cicd-token-leak"]
+STORIES = load_stories()
+STORY = STORIES["cicd-token-leak"]
+MAILBOX = STORIES["mailbox-takeover"]
 NOT_FOUND = (404, {"detail": "run not found"})
 FINISHED = (409, {"detail": "the run is finished"})
 
@@ -67,9 +70,9 @@ def my_runs(client, headers) -> list[dict]:
     return response.json()
 
 
-def play(client, headers, path: str) -> dict:
+def play(client, headers, path: str, story_id: str = STORY.id) -> dict:
     """The last answer of a new run with these choices."""
-    response = client.post("/api/runs", json={"story_id": STORY.id}, headers=headers)
+    response = client.post("/api/runs", json={"story_id": story_id}, headers=headers)
     assert response.status_code == 201
     run_id = response.json()["id"]
     for turn, option in enumerate(path, start=1):
@@ -323,6 +326,75 @@ def test_finished_run_after_a_restart(client, dana, database):
     assert [record.path for record in records(database)] == ["AAC"]
 
 
+def test_a_run_of_the_mailbox_story(client, dana):
+    run = play(client, dana, "BAB", MAILBOX.id)
+    assert run["story"] == {"id": "mailbox-takeover", "title": "Mailbox takeover"}
+    assert (run["result"]["score"], run["result"]["rank"]) == (90, "S")
+    assert lessons(run) == [
+        MAILBOX.turns[""].options[1].lesson,
+        MAILBOX.turns["B"].options[0].lesson,
+        MAILBOX.turns["BA"].options[1].lesson,
+    ]
+    [entry] = my_runs(client, dana)
+    assert (entry["story"], entry["path"]) == (run["story"], "BAB")
+
+
+# The rank cap for lost money
+
+TO_C = "Rank lowered from B to C because the money was lost."
+TO_B = "Rank lowered from A to B because the money may be lost."
+CAPPED = {
+    "AAA": (59, "C", None),
+    "ABB": (53, "C", None),
+    "ACA": (69, "C", TO_C),
+    "BAA": (74, "C", TO_C),
+    "BBC": (59, "C", None),
+    "BCA": (68, "C", TO_C),
+    "BCB": (69, "C", TO_C),
+    "CCA": (58, "C", None),
+    "AAC": (66, "B", None),
+    "CCB": (75, "B", TO_B),
+    "CCC": (64, "B", None),
+}
+
+
+def test_exactly_these_paths_have_a_cap():
+    lost = dict.fromkeys(list(CAPPED)[:8], "lost")
+    assert MAILBOX.money == lost | dict.fromkeys(["AAC", "CCB", "CCC"], "at_risk")
+
+
+@pytest.mark.parametrize("path", CAPPED)
+def test_rank_cap_in_the_result_and_in_the_record(client, dana, path):
+    points, letter, _ = CAPPED[path]
+    run = play(client, dana, path, MAILBOX.id)
+    result = run["result"]
+    assert (result["score"], result["rank"], result["rank_note"]) == CAPPED[path]
+    assert result["points"] == points
+    with restarted() as new_client:
+        assert read(new_client, dana, run["id"]).json() == run
+        [entry] = my_runs(new_client, dana)
+        [row] = new_client.get("/api/leaderboard", headers=dana).json()
+    for saved_run in (entry, row):
+        assert (saved_run["score"], saved_run["rank"]) == (points, letter)
+
+
+def test_no_other_path_has_a_lowered_rank(client, dana):
+    paths = {"".join(path) for path in product("ABC", repeat=3)} - set(CAPPED)
+    notes = {
+        path: play(client, dana, path, MAILBOX.id)["result"]["rank_note"]
+        for path in paths
+    }
+    assert notes == dict.fromkeys(paths)
+
+
+def test_the_reason_stays_if_the_story_is_removed(client, dana):
+    run = play(client, dana, "BAA", MAILBOX.id)
+    with restarted() as new_client:
+        app.state.stories = {}
+        result = read(new_client, dana, run["id"]).json()["result"]
+    assert (result["rank"], result["rank_note"]) == ("C", TO_C)
+
+
 def changed_story(**changes) -> Story:
     """The story with other values in option C of the last turn of path A, A, C."""
     turn = STORY.turns["AA"]
@@ -398,6 +470,7 @@ def test_saved_live_run(client, dana, database):
         "result": {
             "score": 75,
             "rank": "A",
+            "rank_note": None,
             "points": 75,
             "secrets": [],
             "medals": [

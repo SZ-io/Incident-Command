@@ -12,6 +12,7 @@ from app.game import (
     Meters,
     Run,
     rank,
+    rank_note,
     run_points,
     score,
     standings,
@@ -34,7 +35,7 @@ from .schemas import (
 )
 
 
-def save_finished(session: Session, run: Run) -> str:
+def save_finished(session: Session, run: Run, story: Story) -> str:
     """Save the run and commit. Returns the path of the record that counts."""
     points = score(run.meters)
     record = SavedRun(
@@ -46,7 +47,7 @@ def save_finished(session: Session, run: Run) -> str:
         evidence=run.meters.evidence,
         speed=run.meters.speed,
         score=points,
-        rank=rank(points),
+        rank=rank(points, story.money.get(run.path)),
         mode=run.mode,
         story_id=run.story_id,
         finished_at=datetime.now(UTC),
@@ -105,6 +106,7 @@ def saved_view(record: SavedRun, story: Story | None, outcome: Outcome) -> RunVi
         result=Result(
             score=record.score,
             rank=record.rank,
+            rank_note=rank_note(record.score, record.rank),
             points=outcome.points,
             medals=outcome.medals,
             secrets=outcome.secrets,

@@ -13,6 +13,10 @@ class Meters:
     speed: int
 
 
+RANKS = "SABC"  # best first
+# The best rank of a path on which money is lost, or may be lost.
+RANK_CAPS = {"lost": "C", "at_risk": "B"}
+
 START = Meters(uptime=95, exposure=10, evidence=50, speed=50)
 
 
@@ -37,12 +41,29 @@ def score(meters: Meters) -> int:
     return (total + 2) // 4
 
 
-def rank(score: int) -> str:
-    """The rank for a rounded score."""
+def rank(score: int, money: str | None = None) -> str:
+    """The rank for a rounded score, capped if the path loses money or may lose it.
+
+    `money` is a key of RANK_CAPS, or None.
+    """
     if score >= 90:
-        return "S"
-    if score >= 75:
-        return "A"
-    if score >= 60:
-        return "B"
-    return "C"
+        earned = "S"
+    elif score >= 75:
+        earned = "A"
+    elif score >= 60:
+        earned = "B"
+    else:
+        earned = "C"
+    return max(earned, RANK_CAPS[money], key=RANKS.index) if money else earned
+
+
+def rank_note(score: int, final: str) -> str | None:
+    """Why the final rank is lower than the score's own rank, or None if it is not.
+
+    Each cap is another rank, so the final rank is enough to know the reason.
+    """
+    earned = rank(score)
+    if final == earned:
+        return None
+    lost = "was" if final == RANK_CAPS["lost"] else "may be"
+    return f"Rank lowered from {earned} to {final} because the money {lost} lost."

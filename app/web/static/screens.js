@@ -566,7 +566,7 @@ function rankBox(rank) {
   return box;
 }
 
-/** The rank, the score, the points and how the score is computed. `heading` is the score's element. */
+/** The rank, the score, the points, how the score is computed and why the rank was lowered. `heading` is the score's element. */
 const scoreHead = (result, heading, start) =>
   el(
     "div",
@@ -583,6 +583,7 @@ const scoreHead = (result, heading, start) =>
         "The average of the four results below. S from 90, A from 75, B from 60.",
         start ? " The + and − show the change since the start." : "",
       ),
+      result.rank_note ? el("p", "a", result.rank_note) : null,
     ),
   );
 
@@ -680,10 +681,11 @@ export function debrief(run, start, message) {
 
 /** What the status line reads out: the rank box comes before the focused heading. */
 export function spokenResult({ result }) {
-  const { score, rank, points, medals, secrets } = result;
+  const { score, rank, rank_note: note, points, medals, secrets } = result;
   const names = (things) => things.map(({ name }) => name).join(", ");
   return [
     `Incident closed. Score ${score}, rank ${rank}. ${count(points)} earned.`,
+    note,
     medals.length && `Medal earned: ${names(medals)}.`,
     secrets.length && `Secret unlocked: ${names(secrets)}.`,
   ]
