@@ -1,7 +1,7 @@
 """The profile routes, uploads, and medals in results and on the leaderboard
 (profile and runs specs). The rules of the medals are in test_medals.py.
 
-These tests use a migrated SQLite file and real tokens.
+These tests use a migrated database and real tokens.
 """
 
 import asyncio

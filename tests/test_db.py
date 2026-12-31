@@ -6,7 +6,15 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from helpers import ALEMBIC, at_the_same_moment
-from sqlalchemy import Engine, event, inspect, make_url, select, text
+from sqlalchemy import (
+    Engine,
+    TextClause,
+    event,
+    inspect,
+    make_url,
+    select,
+    text,
+)
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -123,6 +131,7 @@ def test_migrations_match_the_models(engine):
 # protect the username index. These two do.
 
 
+@pytest.mark.sqlite_only
 def test_username_index_is_the_same_in_sqlite(engine):
     query = text("SELECT sql FROM sqlite_master WHERE name = 'uq_users_username_lower'")
     command.upgrade(ALEMBIC, "head")
@@ -253,8 +262,15 @@ def test_an_old_offline_run_stops_the_upgrade(engine):
 
 
 def schema_and_runs(engine: Engine) -> list[list]:
+    schema = "SELECT name, sql FROM sqlite_master ORDER BY name"
+    if engine.dialect.name == "postgresql":
+        schema = (
+            "SELECT table_name, column_name, data_type, is_nullable"
+            " FROM information_schema.columns WHERE table_schema = 'public'"
+            " ORDER BY table_name, column_name"
+        )
     queries = (
-        "SELECT name, sql FROM sqlite_master ORDER BY name",
+        schema,
         "SELECT version_num FROM alembic_version",
         "SELECT * FROM runs",
     )
@@ -262,8 +278,18 @@ def schema_and_runs(engine: Engine) -> list[list]:
         return [connection.execute(text(query)).all() for query in queries]
 
 
+def username_index(engine: Engine) -> TextClause:
+    """The query for the text of the username index."""
+    if engine.dialect.name == "postgresql":
+        return text(
+            "SELECT indexdef FROM pg_indexes"
+            " WHERE indexname = 'uq_users_username_lower'"
+        )
+    return text("SELECT sql FROM sqlite_master WHERE name = 'uq_users_username_lower'")
+
+
 def test_going_back_to_0003_keeps_users_tokens_and_the_username_index(engine):
-    index = text("SELECT sql FROM sqlite_master WHERE name = 'uq_users_username_lower'")
+    index = username_index(engine)
     command.upgrade(ALEMBIC, "0003")
     with engine.connect() as connection:
         before = connection.execute(index).scalar_one()
@@ -288,7 +314,7 @@ def test_going_back_to_0003_keeps_users_tokens_and_the_username_index(engine):
 
 
 def test_going_back_to_0004_keeps_everything_but_the_store(engine):
-    index = text("SELECT sql FROM sqlite_master WHERE name = 'uq_users_username_lower'")
+    index = username_index(engine)
     command.upgrade(ALEMBIC, "0004")
     with engine.connect() as connection:
         before = connection.execute(index).scalar_one()
