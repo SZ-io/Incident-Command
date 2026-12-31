@@ -33,10 +33,11 @@ from .schemas import (
     UnlockedSecret,
     debrief_view,
     meters_view,
+    money_cap,
 )
 
 
-def save_finished(session: Session, run: Run, story: Story) -> str:
+def save_finished(session: Session, run: Run, story: Story | None) -> str:
     """Save the run and commit. Returns the path of the record that counts."""
     points = score(run.meters)
     record = SavedRun(
@@ -48,7 +49,7 @@ def save_finished(session: Session, run: Run, story: Story) -> str:
         evidence=run.meters.evidence,
         speed=run.meters.speed,
         score=points,
-        rank=rank(points, story.money.get(run.path)),
+        rank=rank(points, money_cap(run, story)),
         mode=run.mode,
         story_id=run.story_id,
         finished_at=datetime.now(UTC),

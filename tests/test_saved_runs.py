@@ -556,6 +556,7 @@ def test_saved_live_run(client, dana, database):
             "unlocks": [],
             "debrief": None,
         },
+        "failure": None,
     }
     [entry] = my_runs(client, dana)
     assert (entry["mode"], entry["story"]) == ("live", nothing)

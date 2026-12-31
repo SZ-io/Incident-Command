@@ -7,6 +7,8 @@ from uuid import UUID
 
 from app.game import Run
 
+from .live import LiveRun
+
 MAX_RUNS = 1000
 
 
@@ -20,6 +22,7 @@ class RunNotFound(Exception):
 @dataclass
 class _Entry:
     run: Run
+    live: LiveRun | None  # None for an offline run
     lock: Lock = field(default_factory=Lock)  # held while this run changes
 
 
@@ -35,16 +38,23 @@ class RunStore:
         self._entries: dict[UUID, _Entry] = {}  # oldest first
         self._lock = Lock()
 
-    def add(self, run: Run) -> None:
+    def add(self, run: Run, live: LiveRun | None = None) -> None:
         """Store a new run, and drop the oldest one if there are too many."""
+        dropped = None
         with self._lock:
-            self._entries[run.id] = _Entry(run)
+            self._entries[run.id] = _Entry(run, live)
             if len(self._entries) > MAX_RUNS:
-                del self._entries[next(iter(self._entries))]
+                dropped = self._entries.pop(next(iter(self._entries)))
+        if dropped and dropped.live:
+            dropped.live.drop()
 
     def get(self, run_id: UUID, user_id: int) -> Run:
         """The run as it is now. Never waits for a change."""
         return self._find(run_id, user_id).run
+
+    def live(self, run_id: UUID, user_id: int) -> LiveRun | None:
+        """What belongs to the run if it is a live one."""
+        return self._find(run_id, user_id).live
 
     def update(self, run_id: UUID, user_id: int, change: Callable[[Run], Run]) -> Run:
         """Replace the run with change(run). If change raises, nothing is stored.

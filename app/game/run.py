@@ -27,6 +27,11 @@ class Run:
     def finished(self) -> bool:
         return len(self.path) == TURNS
 
+    @property
+    def waiting(self) -> bool:
+        """The turn for the choices so far is not there yet. Only in a live run."""
+        return not self.finished and len(self.turns) == len(self.path)
+
     def choose(self, turn: int, option: str) -> "Run":
         """The run after this choice, or ChoiceRejected. Add the next turn after it."""
         if self.finished:

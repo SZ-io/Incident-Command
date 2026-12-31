@@ -1,3 +1,4 @@
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -5,7 +6,12 @@ from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 
 from app import api, web
+from app.llm import AIClient, load_settings
 from app.stories import load_stories
+
+# uvicorn shows only its own loggers. The time and the cost of an AI call are INFO.
+logging.basicConfig(format="%(levelname)s:     %(name)s: %(message)s")
+logging.getLogger("app").setLevel(logging.INFO)
 
 
 @asynccontextmanager
@@ -13,7 +19,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.stories = load_stories()  # a bad story stops the app here
     app.state.runs = api.RunStore()
     app.state.database_places = api.database_places()
-    yield
+    settings = load_settings()  # None without a usable key: then there is no live mode
+    app.state.writer = writer = api.Writer(AIClient(settings)) if settings else None
+    try:
+        yield
+    finally:
+        if writer:
+            await writer.aclose()
 
 
 app = FastAPI(title="Incident-Command", lifespan=lifespan)

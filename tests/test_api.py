@@ -190,6 +190,7 @@ def test_new_run(client):
             ],
         },
         "result": None,
+        "failure": None,
     }
     assert read(client, run["id"]) == run
 
